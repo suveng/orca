@@ -24,6 +24,7 @@ import { BotLinearCard } from '@/components/bots/linear/BotLinearCard'
 import { BotSlackCard } from '@/components/bots/slack/BotSlackCard'
 import { BotWebhooksCard } from '@/components/bots/webhooks/BotWebhooksCard'
 import { BotCloudSignInNotice } from '@/components/bots/BotCloudSignInNotice'
+import { BotPreferredNotify, hasNotifyTargets } from '@/components/bots/BotPreferredNotify'
 import { BotConnectorsHostNotice } from '@/components/bots/BotConnectorsHostNotice'
 import {
   BotConnectorPageShown,
@@ -214,6 +215,12 @@ export function BotConnectorsSection({
       openBotConnectorPage(null)
     }
   }
+  // Only connectors that can reach the owner on their own make a notification target; the block
+  // appears once one exists (or a saved target needs fixing).
+  const notifyTargets = hasNotifyTargets(bot) || Boolean(bot.preferredNotify)
+  const preferredNotify = notifyTargets ? (
+    <BotPreferredNotify bot={bot} readOnly={readOnly} />
+  ) : null
   return (
     <AddConnectorButton
       bot={bot}
@@ -225,6 +232,7 @@ export function BotConnectorsSection({
           </section>
         ) : (
           <section className="flex flex-col gap-0.5" onKeyDown={onKeyDown}>
+            {preferredNotify}
             <BotConnectorList
               title={t('settings.bots.connectors', 'Connectors')}
               onAdd={readOnly ? null : open}

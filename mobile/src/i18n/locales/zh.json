@@ -8321,12 +8321,14 @@
         "completed": "已完成",
         "failed": "失败",
         "unverifiable": "无法验证",
-        "unverifiableDetail": "无法连接到 {{bot}} 的电脑"
+        "unverifiableDetail": "无法连接到 {{bot}} 的电脑",
+        "preferred": "首选通知连接器"
       },
       "copiedKey": "已复制密钥",
       "back": "返回 Webhook",
       "needsNewerOrca": "Webhook 需要更新的版本。",
-      "startsAutomation": "“{{automation}}” · {{results}}"
+      "startsAutomation": "“{{automation}}” · {{results}}",
+      "resultsToPreferred": "结果发送到首选通知连接器"
     },
     "errors": {
       "generic": "出了点问题，请重试"

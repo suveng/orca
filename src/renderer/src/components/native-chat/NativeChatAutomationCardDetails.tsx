@@ -57,6 +57,12 @@ function resultsPlace(resultsTo: AutomationBotResultsTo | undefined): string {
   if (resultsTo === 'feishu') {
     return translate('automations.botTarget.resultsToFeishu', 'Your Feishu DM')
   }
+  if (resultsTo === 'preferred') {
+    return translate(
+      'automations.botTarget.resultsToPreferredLabel',
+      'Preferred notification connector'
+    )
+  }
   return botResultsPlace(resultsTo)
 }
 

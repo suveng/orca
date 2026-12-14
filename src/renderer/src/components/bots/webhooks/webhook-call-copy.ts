@@ -18,7 +18,9 @@ function runLine(runNumber: number | undefined, resultsTo: AutomationBotResultsT
       ? translate('bots.webhooks.calls.chat', 'Chat')
       : resultsTo === 'feishu'
         ? translate('bots.webhooks.calls.feishu', 'your Feishu DM')
-        : botResultsPlace(resultsTo)
+        : resultsTo === 'preferred'
+          ? translate('bots.webhooks.calls.preferred', 'the preferred notification connector')
+          : botResultsPlace(resultsTo)
   return translate('bots.webhooks.calls.runIn', 'run #{{number}} in {{place}}', {
     number: runNumber,
     place

@@ -30099,7 +30099,16 @@
       "agentInChat": "This chat's agent",
       "agentInChatHelp": "A run in a chat continues on that chat's agent.",
       "sessionInChat": "Continues the chat",
-      "agentSameAsBot": "Same as {{name}}"
+      "agentSameAsBot": "Same as {{name}}",
+      "resultsToPreferred": "Preferred notification connector · {{target}}",
+      "resultsToPreferredNeedsTarget": "Preferred notification connector (none chosen)",
+      "resultsToPreferredNeedsPairing": "Preferred notification connector (owner not paired)",
+      "resultsToPreferredUnusable": "Preferred notification connector (target disconnected)",
+      "resultsToPreferredSends": "Sends to {{target}} on {{platform}}. Change it for {{bot}} in Settings, Bots, Connectors.",
+      "resultsToPreferredChoose": "{{bot}} has no preferred notification connector yet, so this would send nothing. Choose one in Settings, Bots, Connectors.",
+      "resultsToPreferredUnpaired": "That target has no paired owner yet, so this would send nothing. Pair it from the owner’s account first.",
+      "resultsToPreferredGone": "The preferred notification target is no longer connected, so this would send nothing. Choose another one for {{bot}} in Settings, Bots, Connectors.",
+      "resultsToPreferredLabel": "Preferred notification connector"
     },
     "botEvents": {
       "label": "Events",
@@ -31597,7 +31606,8 @@
         "run": "run #{{number}}",
         "chat": "Chat",
         "feishu": "your Feishu DM",
-        "runIn": "run #{{number}} in {{place}}"
+        "runIn": "run #{{number}} in {{place}}",
+        "preferred": "the preferred notification connector"
       },
       "where": {
         "is": "is {{values}}",
@@ -31625,7 +31635,8 @@
       "fallback": "This webhook is live. Copy its URL from Orca on a computer, in the bot’s settings under Webhooks. To pause or delete it, ask the bot here.",
       "copiedNoClear": "Clear your clipboard when you’re done; this browser can’t promise to clear it for you.",
       "pausedSignedOut": "{{hooks}} · paused while signed out",
-      "copied": "Copied"
+      "copied": "Copied",
+      "resultsToPreferred": "results to the preferred notification connector"
     },
     "upNext": {
       "looked": "Looked {{time}}",
@@ -34474,6 +34485,18 @@
       "ownerPlaceholder": "+1 415 555 0123 or maya@example.com",
       "invalidOwner": "Enter an email or a phone number with + and the country code.",
       "sameOwner": "Use a different address from the accounts on this Mac."
+    },
+    "preferredNotify": {
+      "title": "Preferred notification connector",
+      "help": "Where {{name}} sends a proactive message when you didn’t name a connector, such as “send me the results”. A direct question is always answered where it was asked.",
+      "none": "None: proactive messages nobody addressed send nothing",
+      "effective": "Preferred and sending now: proactive messages nobody addressed come here.",
+      "notPaired": "No paired owner yet, so nothing can be sent here. Message it from the owner’s account and send the pairing code it gives.",
+      "off": "Off on this computer right now, so nothing can be sent.",
+      "gone": "This is no longer connected to the bot, so nothing can be sent. Choose another target.",
+      "replyOnly": "Replies only: it can’t message the owner on its own.",
+      "noTargets": "Connect Feishu / Lark or Telegram first: only a connector paired with your owner can take these messages.",
+      "saveFailed": "Could not save the notification target. Try again."
     }
   },
   "plugins": {

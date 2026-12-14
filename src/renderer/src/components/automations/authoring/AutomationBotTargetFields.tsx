@@ -11,12 +11,14 @@ import {
 } from '@/components/ui/select'
 import { useTranslate } from '@/i18n/use-translate'
 import type { AutomationBotTarget } from '../../../../../shared/automations/automation-definition'
-import { botLarkApps, type Bot } from '../../../../../shared/bot-types'
+import { botLarkApps, botTelegramBots, type Bot } from '../../../../../shared/bot-types'
 import {
   chooseLarkProactiveApp,
   larkProactiveAppName
 } from '../../../../../shared/lark/lark-proactive-app'
 import { useBotLark } from '@/lib/bot-lark-state'
+import { useBotTelegram } from '@/lib/bot-telegram-state'
+import { resolveBotNotifyTarget } from '../../../../../shared/bots/bot-preferred-notify'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { AUTOMATION_EDITOR_SECTION_LABEL_CLASS, Field } from '../automation-page-parts'
 import { botResultsPlace } from '../../../../../shared/automation-bot-target'
@@ -30,7 +32,17 @@ import { botTargetChatTitle } from './automation-bot-runs-in-chat'
 
 type AutomationBotTargetFieldsProps = {
   target: AutomationBotTarget
-  bot: Pick<Bot, 'name' | 'hostId' | 'slack' | 'linear' | 'larkApps' | 'preferredLarkAppId'> | null
+  bot: Pick<
+    Bot,
+    | 'name'
+    | 'hostId'
+    | 'slack'
+    | 'linear'
+    | 'larkApps'
+    | 'preferredLarkAppId'
+    | 'preferredNotify'
+    | 'telegramBots'
+  > | null
   /** Only Slack, GitHub or Linear events start it, so each run has a thread to answer in. */
   hasEventThread: boolean
   /** This computer's Orca Cloud binds an event's run to its thread. */
@@ -83,6 +95,35 @@ export function AutomationBotTargetFields({
   // Explicitly unpaired on the host: say so instead of claiming the result can post. A record that
   // simply lacks owner metadata is not evidence, since older links were written without it.
   const feishuNeedsPairing = feishuLive !== null && !feishuLive.ownerOpenId
+  // The bot's one preferred notification target, resolved the way the sender resolves it: which app
+  // or account it names, whether that is still connected, and whether its owner is paired.
+  const hasTelegram = bot ? botTelegramBots(bot).length > 0 : false
+  const liveTelegram = useBotTelegram(bot?.hostId ?? LOCAL_EXECUTION_HOST_ID, hasTelegram)
+  const preferredChoice = bot
+    ? resolveBotNotifyTarget(bot, {
+        connectorOn: (connector) =>
+          connector === 'lark'
+            ? liveLark.status !== 'off'
+            : connector === 'telegram'
+              ? liveTelegram.status !== 'off'
+              : false,
+        paired: (chosen) =>
+          chosen.connector === 'lark'
+            ? liveLark.status === 'ready' &&
+              Boolean(liveLark.lark.apps.find((app) => app.appId === chosen.appId)?.ownerOpenId)
+            : liveTelegram.status === 'ready' &&
+              Boolean(
+                liveTelegram.telegram.bots.find(
+                  (entry) => entry.telegramBotId === chosen.telegramBotId
+                )?.ownerTelegramUserId
+              )
+      })
+    : null
+  const preferredOk = preferredChoice?.ok === true
+  const preferredRefusal = preferredChoice?.ok === false ? preferredChoice.refusal : null
+  const preferredBlocked = preferredRefusal !== null && preferredRefusal !== 'none'
+  const preferredTargetName = preferredOk ? preferredChoice.binding.name : null
+  const preferredPlatform = preferredOk ? preferredChoice.binding.connectorName : null
   const posted = typeof target.resultsTo === 'object' ? target.resultsTo : null
   // A place someone types; the Feishu DM is the bot's paired owner, never named.
   const namedPlace = posted && (choice === 'channel' || choice === 'linear') ? posted : null
@@ -196,6 +237,31 @@ export function AutomationBotTargetFields({
                         })
                       : t('automations.botTarget.resultsToFeishu', 'Your Feishu DM')}
             </SelectItem>
+            {/* A proactive message to whichever app or account the bot's owner chose, and only it. */}
+            <SelectItem value="preferred" disabled={!preferredOk && choice !== 'preferred'}>
+              {preferredRefusal === 'none'
+                ? t(
+                    'automations.botTarget.resultsToPreferredNeedsTarget',
+                    'Preferred notification connector (none chosen)'
+                  )
+                : preferredRefusal === 'not_paired'
+                  ? t(
+                      'automations.botTarget.resultsToPreferredNeedsPairing',
+                      'Preferred notification connector (owner not paired)'
+                    )
+                  : preferredBlocked
+                    ? t(
+                        'automations.botTarget.resultsToPreferredUnusable',
+                        'Preferred notification connector (target disconnected)'
+                      )
+                    : t(
+                        'automations.botTarget.resultsToPreferred',
+                        'Preferred notification connector · {{target}}',
+                        {
+                          target: preferredTargetName ?? ''
+                        }
+                      )}
+            </SelectItem>
             <SelectItem value="none">
               {t('automations.botTarget.resultsToNone', 'Nowhere')}
             </SelectItem>
@@ -246,6 +312,40 @@ export function AutomationBotTargetFields({
                   'Choose a preferred Feishu / Lark app for {{bot}} in Settings, Bots, Connectors, so this knows which app sends.',
                   { bot: botName }
                 )}
+          </p>
+        ) : null}
+        {choice === 'preferred' ? (
+          <p
+            className="text-xs leading-5 text-muted-foreground"
+            data-testid="preferred-notify-hint"
+          >
+            {preferredOk
+              ? t(
+                  'automations.botTarget.resultsToPreferredSends',
+                  'Sends to {{target}} on {{platform}}. Change it for {{bot}} in Settings, Bots, Connectors.',
+                  {
+                    target: preferredTargetName ?? '',
+                    platform: preferredPlatform ?? '',
+                    bot: botName
+                  }
+                )
+              : preferredRefusal === 'none'
+                ? t(
+                    'automations.botTarget.resultsToPreferredChoose',
+                    '{{bot}} has no preferred notification connector yet, so this would send nothing. Choose one in Settings, Bots, Connectors.',
+                    { bot: botName }
+                  )
+                : preferredRefusal === 'not_paired'
+                  ? t(
+                      'automations.botTarget.resultsToPreferredUnpaired',
+                      'That target has no paired owner yet, so this would send nothing. Pair it from the owner’s account first.',
+                      {}
+                    )
+                  : t(
+                      'automations.botTarget.resultsToPreferredGone',
+                      'The preferred notification target is no longer connected, so this would send nothing. Choose another one for {{bot}} in Settings, Bots, Connectors.',
+                      { bot: botName }
+                    )}
           </p>
         ) : null}
         {namedPlace ? (

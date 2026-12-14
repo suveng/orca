@@ -33,6 +33,12 @@ export function webhookResultsTo(resultsTo: AutomationBotResultsTo): string {
   if (resultsTo === 'feishu') {
     return translate('bots.webhooks.resultsToFeishu', 'results to your Feishu DM')
   }
+  if (resultsTo === 'preferred') {
+    return translate(
+      'bots.webhooks.resultsToPreferred',
+      'results to the preferred notification connector'
+    )
+  }
   return translate('bots.webhooks.resultsToPlace', 'results to {{place}}', {
     place: botResultsPlace(resultsTo)
   })

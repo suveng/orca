@@ -93,6 +93,14 @@ preference with several apps, a preferred app that was removed, an owner that is
 is sent, not even through the other app's DM, and the run says why. A long result is not shortened
 before it is sent: the DM gets a summary card and the full text as `reply.md`.
 
+**Preferred notification connector.** The bot's Settings → Bots → Connectors also has one
+**Preferred notification connector** for proactive messages that name no connector ("send me the
+results"), reachable as `orca bot notify` and as an automation's `--results-to preferred`. Choosing a
+Feishu / Lark app there is the same setting as **Make preferred** on that app's card — one choice,
+not two — so what it names is also what `orca feishu post` and `--results-to feishu` use. An
+automation run whose results go there delivers them only there: its own Feishu turn is not mirrored,
+so the same result never arrives in a second app's DM.
+
 A post starts the Feishu / Lark connector if it is not up yet, the same way its other commands do;
 if it cannot start (for example the saved credentials cannot be read), nothing is sent and the error
 says why, and a later post tries again. The destination is always the owner identity on the app's
