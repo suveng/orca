@@ -153,3 +153,13 @@ export type ConnectorTelegramPeopleResult = {
 export type ConnectorTelegramDiagnosticsResult = {
   json: string
 }
+
+/** Where a proactive post to a Telegram bot's paired owner went, or why it sent nothing. Only the
+ *  credential's owner id is ever a destination: its private chat, never a group or a topic. */
+export type TelegramOwnerDmPostResult =
+  | { ok: true; chatId: number }
+  | {
+      ok: false
+      refusal?: 'connector_off' | 'not_paired' | 'target_gone' | 'empty_text' | 'send_failed'
+      error?: string
+    }

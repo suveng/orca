@@ -111,6 +111,14 @@ export const BotLarkPostOwner = lazyZodSchema(() =>
   })
 )
 
+/** `orca bot notify`: one proactive message to the bot's one preferred notification target. */
+export const BotNotifyPost = lazyZodSchema(() =>
+  z.object({
+    callerSessionId: Id,
+    text: z.string().trim().min(1).max(200_000)
+  })
+)
+
 const Source = lazyZodSchema(() => z.enum(CONNECTOR_CONNECT_SOURCES))
 /** `switchAccount` is "Not you?", which lets the person pick another account. `addAccess` (GitHub):
  *  the trip adds access, for `workspace` if named; a host that has it answers `addAccess: true`. */

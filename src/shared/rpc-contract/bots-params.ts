@@ -218,6 +218,7 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     launch,
     projectId,
     preferredLarkAppId,
+    preferredNotify,
     removeMember,
     removeMembers,
     addMembers,
@@ -234,6 +235,11 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     delete next.preferredLarkAppId
   } else if (preferredLarkAppId !== undefined) {
     next.preferredLarkAppId = preferredLarkAppId
+  }
+  if (preferredNotify === null) {
+    delete next.preferredNotify
+  } else if (preferredNotify !== undefined) {
+    next.preferredNotify = preferredNotify
   }
   if (projectId === null) {
     delete next.projectId

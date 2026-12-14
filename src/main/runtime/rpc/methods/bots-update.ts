@@ -23,6 +23,8 @@ import type { Bot } from '../../../../shared/bot-types'
 import { botLarkApps } from '../../../../shared/bot-types'
 import { BOT_TELEGRAM_OFF } from '../../../../shared/connector-bot-telegram-contract'
 import { telegramConnectorOn } from '../../../telegram/telegram-switch'
+import { preferredNotifySaveRefusal, runtimeBotNotify } from '../../../bots/bot-notify'
+import { withPreferredNotifyEdit } from '../../../../shared/bots/bot-preferred-notify'
 
 export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   const u = params.updates
@@ -70,11 +72,31 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
       u.discordServers !== undefined ||
       u.telegramBots !== undefined ||
       u.larkApps !== undefined ||
-      u.preferredLarkAppId !== undefined)
+      u.preferredLarkAppId !== undefined ||
+      u.preferredNotify !== undefined)
   ) {
     throw new InvalidArgumentError(
       'Only the owner can change connector bindings through bots.update.'
     )
+  }
+  // A notification target is chosen only if it can actually reach the owner now: the app or bot is
+  // connected, its connector is on, and it holds a paired owner. A Feishu app chosen on the app card
+  // itself may still be unpaired there; sending then refuses rather than posting somewhere else.
+  const chosenNotify = params.updates.preferredNotify
+  if (chosenNotify) {
+    const saved = context.runtime.bots.list().find((entry) => entry.id === params.botId)
+    const refusal = await preferredNotifySaveRefusal(
+      runtimeBotNotify(context.runtime),
+      {
+        name: saved?.name ?? '',
+        larkApps: params.updates.larkApps ?? saved?.larkApps,
+        telegramBots: params.updates.telegramBots ?? saved?.telegramBots
+      },
+      chosenNotify
+    )
+    if (refusal) {
+      throw new InvalidArgumentError(refusal)
+    }
   }
   let projectChanged = false
   const prior: { setup: Pick<Bot, 'agent' | 'launch'> | null } = { setup: null }
@@ -89,7 +111,20 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     ) {
       throw new InvalidArgumentError('Choose a Feishu / Lark app connected to this bot.')
     }
-    const normalized = normalizeBotProjectUpdate(current.projectId, params.updates)
+    // One Feishu / Lark choice, not two that can disagree: the preferred app and the notification
+    // target move together when either is set.
+    const notify = withPreferredNotifyEdit(current, {
+      ...(params.updates.preferredNotify !== undefined
+        ? { preferredNotify: params.updates.preferredNotify }
+        : {}),
+      ...(params.updates.preferredLarkAppId !== undefined
+        ? { preferredLarkAppId: params.updates.preferredLarkAppId }
+        : {})
+    })
+    const normalized = normalizeBotProjectUpdate(current.projectId, {
+      ...params.updates,
+      ...notify
+    })
     projectChanged =
       params.updates.projectId !== undefined && current.projectId !== normalized.projectId
     return normalized

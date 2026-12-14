@@ -21,6 +21,7 @@ import { DISCORD_SNOWFLAKE_PATTERN } from '../connector-bot-discord-contract'
 import { BOT_AGENTS } from './bot-agents'
 import { TELEGRAM_NUMERIC_ID_PATTERN } from '../connector-bot-telegram-contract'
 import { LarkRegionSchema } from '../connector-bot-lark-contract'
+import { BotPreferredNotifySchema } from './bot-preferred-notify-schema'
 
 export { BOT_AGENTS, BOT_HELD_BACK_AGENTS } from './bot-agents'
 
@@ -221,6 +222,10 @@ export const BotSchema = lazyZodSchema(() =>
     /** The Feishu/Lark app this bot's own messages and automation results go through when none is
      *  named; absent on older records, and on a bot still meant to have a single app. */
     preferredLarkAppId: z.string().min(1).optional().catch(undefined),
+    /** The connector and the exact app or account a proactive message nobody addressed goes through
+     *  ("send me the results"). Absent on older records, and on a bot that never chose one: it then
+     *  sends nothing instead of guessing a connector. Older hosts drop it. */
+    preferredNotify: BotPreferredNotifySchema.optional().catch(undefined),
     /** Whether a new Slack thread's chat posts the owner's Orca messages back to it; absent is on.
      *  Teammates' DMs and group DMs start off whatever this says. */
     slackMirror: z.boolean().optional().catch(undefined),

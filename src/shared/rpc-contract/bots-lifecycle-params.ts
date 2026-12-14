@@ -24,6 +24,7 @@ import {
 import { SettableBotAvatar } from './bot-avatar-params'
 import { BotAvatarColorSchema } from '../bots/bot-avatar-color'
 import { BotStoredOutfitSchema } from '../bots/bot-avatar-outfit'
+import { BotPreferredNotifySchema } from '../bots/bot-preferred-notify-schema'
 import { HANDED_WORKSPACES_MAX, HandedWorkspaceSchema } from '../bots/bot-made-for-workspaces'
 import { BotProposalSchema, BotProposalSeedSchema } from '../bots/bot-proposal'
 import { BotLookAroundSchema } from '../bots/bot-look-around'
@@ -184,6 +185,9 @@ export const BotUpdate = lazyZodSchema(() =>
         larkApps: z.array(BotLarkAppSchema).max(BOT_MAX_CONNECTOR_WORKSPACES).optional(),
         /** Which of those apps proactive messages and automation results go through; null clears it. */
         preferredLarkAppId: z.string().min(1).max(128).nullable().optional(),
+        /** The connector and app or account a proactive message nobody addressed goes through; null
+         *  clears it. Choosing a Feishu / Lark app here also sets it as the preferred app. */
+        preferredNotify: BotPreferredNotifySchema.nullable().optional(),
         skillProjects: z.array(z.string().min(1)).max(BOT_MAX_SKILL_PROJECTS).optional(),
         projectId: z.string().min(1).max(256).nullable().optional(),
         projectSecretGrants: z.array(z.string().min(1).max(128)).max(100).optional(),
