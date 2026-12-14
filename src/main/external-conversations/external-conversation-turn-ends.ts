@@ -99,11 +99,14 @@ export function endMirroredTurn(
     // there and nowhere else, so its own turn is not mirrored: the same result never reaches a second
     // chat, whichever connector that is. Read from the run's recorded facts, never its text.
     if (runNotifiesPreferred(read)) {
+      // State only, with no words: a connector bridge delivers a turn end's message into the chat the
+      // turn belongs to when that chat still holds a reply, so carrying the result here would post it
+      // in the very conversation it must leave alone.
       end.emit({
         ...end.ended,
         ...end.turnFor(read),
         origin: 'local',
-        ...(read.lastAssistantMessage ? { lastAssistantMessage: read.lastAssistantMessage } : {}),
+        stateOnly: true,
         ...(end.news.outcome === 'failure'
           ? { failure: connectorFailure(read.failure, end.agent) }
           : {})

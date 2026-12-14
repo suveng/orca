@@ -3,6 +3,7 @@
 // reaches one chat. A run that names no such target keeps mirroring exactly as before.
 import { describe, expect, it } from 'vitest'
 import type { AutomationRunMessage } from '../../shared/automations/automation-run-message'
+import { captureAutomationRunMessage } from '../automations/automation-run-message-capture'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
 import type { ConversationEvent } from './external-conversation-events'
 import type { EndedChatTurn } from './external-conversation-ended-turn'
@@ -106,8 +107,55 @@ describe('an automation run that delivers to the preferred notification connecto
     await flush()
     expect(released).toEqual([])
     expect(emitted).toHaveLength(1)
-    expect(emitted[0]).toMatchObject({ kind: 'turn-ended', origin: 'local' })
+    // State only, and no words: a connector bridge would otherwise post the result into the chat the
+    // run happened in while that chat still holds a reply (the double-send this prevents).
+    expect(emitted[0]).toMatchObject({ kind: 'turn-ended', origin: 'local', stateOnly: true })
     expect('mirror' in (emitted[0] ?? {})).toBe(false)
+    expect('lastAssistantMessage' in (emitted[0] ?? {})).toBe(false)
+  })
+
+  it('still suppresses after a restart, reading the run fact back from storage', async () => {
+    // The message the host saved is what a restarted Orca reads; it must keep the same meaning.
+    // Typed as the function's own source, so nothing stands in for a whole Automation with a cast.
+    const saved: Parameters<typeof captureAutomationRunMessage>[0] = {
+      id: 'automation-1',
+      name: 'Nightly check',
+      enabled: true,
+      nextRunAt: 2,
+      updatedAt: 3,
+      dtstart: 1,
+      rrule: 'FREQ=DAILY',
+      workspaceId: null,
+      prompt: 'Run the nightly check.',
+      bot: { botId: 'bot-scout', runsIn: 'new', resultsTo: 'preferred' }
+    }
+    const captured = captureAutomationRunMessage(
+      saved,
+      { id: 'run-1', trigger: 'scheduled', scheduledFor: 1, event: undefined },
+      'Run the nightly check.',
+      null
+    )
+    const reloaded = JSON.parse(JSON.stringify(captured))
+    const { end, mirrored, emitted, released } = harness(
+      readWith({
+        itemId: 'opener-1',
+        revision: 1,
+        sequence: 1,
+        observedAt: 1,
+        body: {
+          kind: 'message',
+          role: 'user',
+          blocks: [{ type: 'text', text: 'Run the nightly check.' }],
+          origin: 'automation-run',
+          automationRun: reloaded
+        }
+      })
+    )
+    endMirroredTurn(end, mirrored, LINK)
+    await flush()
+    expect(released).toEqual([])
+    expect(emitted[0]).toMatchObject({ stateOnly: true })
+    expect('lastAssistantMessage' in (emitted[0] ?? {})).toBe(false)
   })
 
   it('a run with any other result target still mirrors, as before', async () => {
