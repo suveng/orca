@@ -116,6 +116,17 @@ export const BotTelegramBotSchema = lazyZodSchema(() =>
   })
 )
 
+/** A WeCom AI bot answered over its long connection, bound 1:1 to this Orca bot (contains zero secrets). */
+export const BotWeComBotSchema = lazyZodSchema(() =>
+  z.object({
+    wecomBotId: z.string().min(1),
+    botName: z.string().optional(),
+    /** The WeCom user id that paired; only that person may ask until others are added. */
+    ownerWecomUserId: z.string().optional(),
+    ownerName: z.string().optional()
+  })
+)
+
 /** A local Feishu/Lark Custom App bound 1:1 to this bot (contains zero secrets). */
 export const BotLarkAppSchema = lazyZodSchema(() =>
   z.object({
@@ -156,6 +167,7 @@ const BotDiscordLinkSchema = lazyZodSchema(() =>
 )
 const BotTelegramLinkSchema = lazyZodSchema(() => BotTelegramBotSchema.extend(createBotLinkOwner()))
 const BotLarkLinkSchema = lazyZodSchema(() => BotLarkAppSchema.extend(createBotLinkOwner()))
+const BotWeComLinkSchema = lazyZodSchema(() => BotWeComBotSchema.extend(createBotLinkOwner()))
 
 /** Its choices in order, as Settings offers them. */
 export const BOT_ITEMS_STALE_CHOICES = [3, 5, 7, 14, 'never'] as const
@@ -242,6 +254,12 @@ export const BotSchema = lazyZodSchema(() =>
     /** Connected personal Weixin accounts; absent on older records, dropped cleanly if malformed. */
     weixinAccounts: z
       .array(BotWeixinAccountSchema)
+      .max(BOT_MAX_CONNECTOR_WORKSPACES)
+      .optional()
+      .catch(undefined),
+    /** Connected WeCom AI bots; absent on older records, dropped cleanly if malformed. */
+    wecomBots: z
+      .array(BotWeComLinkSchema)
       .max(BOT_MAX_CONNECTOR_WORKSPACES)
       .optional()
       .catch(undefined),
@@ -336,6 +354,8 @@ export type BotGitHub = z.infer<typeof BotGitHubSchema>
 export type BotDiscordServer = z.infer<typeof BotDiscordServerSchema>
 export type BotTelegramBot = z.infer<typeof BotTelegramBotSchema>
 export type BotLarkApp = z.infer<typeof BotLarkAppSchema>
+export type BotWeComBot = z.infer<typeof BotWeComBotSchema>
+export type BotWeComLink = z.infer<typeof BotWeComLinkSchema>
 export type Bot = z.infer<typeof BotSchema>
 export type BotSlackLink = z.infer<typeof BotSlackLinkSchema>
 export type BotLinearLink = z.infer<typeof BotLinearLinkSchema>
