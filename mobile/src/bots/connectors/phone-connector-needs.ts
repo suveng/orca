@@ -53,6 +53,7 @@ function needPage(entry: PhoneConnectorEntry): ConnectorPage | null {
     case 'telegram':
     case 'imessage':
     case 'lark':
+    case 'wecom':
     case 'webhooks':
       return null
     // Local Weixin has no phone page yet, as the other local connectors have none.
