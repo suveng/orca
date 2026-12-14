@@ -31,6 +31,11 @@ const BotLarkSetupDialog = lazy(() =>
     default: module.BotLarkSetupDialog
   }))
 )
+const BotWeComSetupDialog = lazy(() =>
+  import('./wecom/BotWeComSetupDialog').then((module) => ({
+    default: module.BotWeComSetupDialog
+  }))
+)
 const BotWeixinSetupDialog = lazy(() =>
   import('./weixin/BotWeixinSetupDialog').then((module) => ({
     default: module.BotWeixinSetupDialog
@@ -131,6 +136,13 @@ export function useConnectorSetup(bot: Bot): {
           bot={bot}
           open
           onOpenChange={(next) => setSetupOpen(next ? 'lark' : null)}
+        />
+      ) : null}
+      {setupOpen === 'wecom' ? (
+        <BotWeComSetupDialog
+          bot={bot}
+          open
+          onOpenChange={(next) => setSetupOpen(next ? 'wecom' : null)}
         />
       ) : null}
       {setupOpen === 'weixin' ? (

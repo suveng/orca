@@ -83,6 +83,7 @@ export function installExternalConversations(
       repliesFilled(): void
     } | null
     larkHost?: { repliesFilled(): void } | null
+    wecomHost?: { repliesFilled(): void } | null
   }
 ): {
   current(): ExternalConversationSeam | null
@@ -218,6 +219,7 @@ export type ConnectorReplyFilledTargets = {
   larkHost?: { repliesFilled(): void } | null
   /** The local Weixin host, whose accounts drain their own outbox rows. */
   weixin?: { service: { repliesFilled(): void } | null } | null
+  wecomHost?: { repliesFilled(): void } | null
 }
 
 /** Called after a fill, so a late answer is posted without waiting for another message. */
@@ -226,7 +228,8 @@ export function notifyConnectorRepliesFilled(runtime: ConnectorReplyFilledTarget
     runtime.getConnectorCloud?.(),
     runtime.telegramHost,
     runtime.larkHost,
-    runtime.weixin?.service
+    runtime.weixin?.service,
+    runtime.wecomHost
   ]
   for (const host of hosts) {
     host?.repliesFilled()

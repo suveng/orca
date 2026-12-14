@@ -9,10 +9,12 @@ import {
   botMembersFrom,
   botSlackApps,
   botTelegramBots,
+  botWeComBots,
   botWeixinAccounts,
   type Bot,
   type BotDiscordServer,
   type BotLarkApp,
+  type BotWeComLink,
   type BotLinear,
   type BotTelegramLink,
   type BotWeixinAccount
@@ -63,6 +65,7 @@ type UntitledEntry<Connection, Tool extends AppTool> = { key: string; needsOwner
   | { kind: 'imessage'; imessage: IMessageCard }
   | { kind: 'telegram'; telegram: BotTelegramLink }
   | { kind: 'lark'; lark: BotLarkApp }
+  | { kind: 'wecom'; wecom: BotWeComLink }
   | { kind: 'weixin'; weixin: BotWeixinAccount }
   | {
       kind: 'github'
@@ -126,6 +129,7 @@ type ConnectorBot = Pick<
   | 'discordServers'
   | 'telegramBots'
   | 'larkApps'
+  | 'wecomBots'
   | 'weixinAccounts'
   | 'members'
   | 'github'
@@ -247,6 +251,17 @@ export function botConnectorEntries<Connection extends ComposioSignIn, Tool exte
         place: app.tenantName ?? null,
         hints: [app.botName, app.appId]
       }
+    )
+  }
+  for (const entry of botWeComBots(bot)) {
+    add(
+      {
+        kind: 'wecom',
+        key: `wecom:${entry.wecomBotId}`,
+        wecom: entry,
+        needsOwner: !entry.ownerWecomUserId
+      },
+      { service: 'WeCom', hints: [entry.botName, entry.wecomBotId] }
     )
   }
   for (const account of botWeixinAccounts(bot)) {

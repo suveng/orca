@@ -30548,7 +30548,8 @@
       "addAnotherServer": "添加另一个服务器",
       "telegram": "在 Telegram 群组、论坛话题和私信中与 bot 聊天。",
       "lark": "在飞书或 Lark 群组和私信中与 bot 聊天。",
-      "weixin": "只与你确认的那一个个人微信账号私聊。"
+      "weixin": "只与你确认的那一个个人微信账号私聊。",
+      "wecom": "在企业微信的群聊和单聊里与机器人对话。"
     },
     "files": {
       "tab": "文件"
@@ -31361,7 +31362,8 @@
         "discord": "频道、讨论串和私信",
         "telegram": "群组、话题和私信",
         "lark": "群组、讨论串和私信",
-        "weixin": "仅与你确认的那一个账号私聊"
+        "weixin": "仅与你确认的那一个账号私聊",
+        "wecom": "群聊和单聊"
       },
       "mcp": {
         "adding": "正在添加 {{app}}…",
@@ -34521,6 +34523,45 @@
       "noTargets": "请先连接飞书 / Lark 或 Telegram：只有与主人配对过的连接器才能接收这类消息。",
       "saveFailed": "保存通知目标失败，请重试。",
       "disconnected": "已断开：服务拒绝了保存的凭据，重新连接前无法投递。"
+    },
+    "wecom": {
+      "serviceName": "企业微信",
+      "card": {
+        "failed": "出了点问题，请重试。",
+        "saved": "已保存，正在连接企业微信…",
+        "reconnecting": "正在重新连接企业微信…",
+        "disconnectTitle": "断开这个企业微信机器人？",
+        "disconnectBody": "{{name}} 将不再在企业微信里回答，保存在这台电脑上的 Secret 也会被删除。",
+        "disconnect": "断开",
+        "disconnectedToast": "已断开企业微信连接。",
+        "reconnect": "重新连接",
+        "pairingTitle": "配对所有者",
+        "pairingBody": "只有用这个配对码通过企业微信单聊发送消息的人才能成为所有者；在所有者邀请他人之前，其他人无法向机器人提问。",
+        "pairCommand": "pair {{code}}",
+        "copyPairCommand": "复制配对命令",
+        "whereToFind": "在企业微信管理后台为机器人开启 API 模式并选择长连接，然后在这里填入它的 BotID 和 Secret。",
+        "openConsole": "打开企业微信管理后台",
+        "botId": "BotID",
+        "secret": "Secret",
+        "secretPlaceholder": "粘贴长连接 Secret",
+        "connect": "连接",
+        "howItWorks": "企业微信每个机器人只允许一条长连接：同一时间只在一处保持连接。群聊里需要 @ 机器人；其他人会被提示去找所有者。",
+        "takenOverHint": "另一个 Orca（或其他程序）连接了这个企业微信机器人，因此这台电脑已停止争抢连接。请只在一处使用该机器人，然后点“重新连接”把它取回。",
+        "authErrorHint": "企业微信拒绝了 BotID 或 Secret。请从机器人的 API 设置里重新复制，然后粘贴到这里。",
+        "descriptionPaired": "{{botId}} · 所有者 {{owner}}",
+        "description": "{{botId}} · 尚未配对",
+        "takenOver": "已在别处连接",
+        "authError": "凭据被拒绝",
+        "disconnected": "未连接",
+        "awaitingPairing": "等待所有者",
+        "pairingHintCode": "在企业微信单聊里给机器人发送“pair {{code}}”即可成为它的所有者。",
+        "connected": "已连接"
+      },
+      "setup": {
+        "steps": "在企业微信管理后台打开机器人，开启 API 模式并选择长连接，复制它的 BotID 和 Secret。这里需要的是长连接专用 Secret，不是回调用的 Token。",
+        "botIdPlaceholder": "机器人的 BotID",
+        "oneConnection": "企业微信每个机器人只保留一条长连接，请只在一台电脑上连接它。在点击“连接”之前不会向企业微信发送任何内容。"
+      }
     }
   },
   "speechModelUpdate": {

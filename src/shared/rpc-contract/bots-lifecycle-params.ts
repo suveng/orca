@@ -18,6 +18,7 @@ import {
   BotDiscordServerSchema,
   BotTelegramBotSchema,
   BotLarkAppSchema,
+  BotWeComBotSchema,
   BotWeixinAccountSchema,
   BotLinearSchema,
   BotSlackAppSchema
@@ -193,6 +194,7 @@ export const BotUpdate = lazyZodSchema(() =>
           .array(BotWeixinAccountSchema)
           .max(BOT_MAX_CONNECTOR_WORKSPACES)
           .optional(),
+        wecomBots: z.array(BotWeComBotSchema).max(BOT_MAX_CONNECTOR_WORKSPACES).optional(),
         skillProjects: z.array(z.string().min(1)).max(BOT_MAX_SKILL_PROJECTS).optional(),
         projectId: z.string().min(1).max(256).nullable().optional(),
         projectSecretGrants: z.array(z.string().min(1).max(128)).max(100).optional(),

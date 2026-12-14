@@ -21,12 +21,14 @@ import { useBotLinear } from '@/lib/bot-linear-state'
 import { imessageState } from '@/lib/bot-imessage-state'
 import { useBotTelegram } from '@/lib/bot-telegram-state'
 import { useBotWeixin } from '@/lib/bot-weixin-state'
+import { useBotWeCom } from '@/lib/bot-wecom-state'
 import {
   botDiscordServers,
   botLarkApps,
   botLinearWorkspaces,
   botSlackApps,
   botTelegramBots,
+  botWeComBots,
   type Bot
 } from '../../../../shared/bot-types'
 import { localConnectorStartupError } from './bot-connector-status'
@@ -38,6 +40,7 @@ import { LinearIcon } from '../icons/LinearIcon'
 import { SlackIcon } from '../icons/SlackIcon'
 import { TelegramIcon } from '../icons/TelegramIcon'
 import { WeixinIcon } from '../icons/WeixinIcon'
+import { WeComIcon } from '../icons/WeComIcon'
 import { useWebhooksConnector } from './webhooks/use-webhooks-connector'
 
 export type BotConnector = {
@@ -47,6 +50,7 @@ export type BotConnector = {
     | 'discord'
     | 'telegram'
     | 'lark'
+    | 'wecom'
     | 'weixin'
     | 'google'
     | 'linear'
@@ -79,6 +83,15 @@ export const BOT_CONNECTORS: readonly BotConnector[] = [
       return translate('bots.lark.service.combined', 'Feishu / Lark')
     },
     Icon: LarkIcon,
+    available: true,
+    add: 'link'
+  },
+  {
+    id: 'wecom',
+    get label() {
+      return translate('bots.wecom.serviceName', 'WeCom')
+    },
+    Icon: WeComIcon,
     available: true,
     add: 'link'
   },
@@ -118,13 +131,15 @@ export function useBotConnectorAvailable(
   const telegram = useBotTelegram(hostId)
   const lark = useBotLark(hostId)
   const weixin = useBotWeixin(hostId)
+  const wecom = useBotWeCom(hostId)
   const cloudOn = {
     linear: cloudHasIt(linear.status),
     github: cloudHasIt(github.status),
     discord: discord.status === 'ready' && discord.discord.allowed,
     telegram: localConnectorAvailable(telegram),
     lark: localConnectorAvailable(lark),
-    weixin: localConnectorAvailable(weixin)
+    weixin: localConnectorAvailable(weixin),
+    wecom: localConnectorAvailable(wecom)
   }
   return (connector) =>
     connector.available &&
@@ -134,7 +149,8 @@ export function useBotConnectorAvailable(
     connector.id === 'discord' ||
     connector.id === 'telegram' ||
     connector.id === 'lark' ||
-    connector.id === 'weixin'
+    connector.id === 'weixin' ||
+    connector.id === 'wecom'
       ? cloudOn[connector.id]
       : true)
 }
@@ -152,6 +168,7 @@ export function connectorAdded(
     (id === 'telegram' && botTelegramBots(bot).length > 0) ||
     (id === 'lark' && botLarkApps(bot).length > 0) ||
     (id === 'weixin' && (bot.weixinAccounts?.length ?? 0) > 0) ||
+    (id === 'wecom' && botWeComBots(bot).length > 0) ||
     (id === 'linear' && botLinearWorkspaces(bot).length > 0) ||
     (id === 'github' && bot.github !== null) ||
     (id === 'google' && bot.google === true)
@@ -203,7 +220,8 @@ export function useBotConnectorState(bot: Bot): {
       (connector) =>
         (connector.id !== 'webhooks' || webhooks !== null) &&
         (connector.id !== 'telegram' || accountAvailable(connector)) &&
-        (connector.id !== 'lark' || accountAvailable(connector))
+        (connector.id !== 'lark' || accountAvailable(connector)) &&
+        (connector.id !== 'wecom' || accountAvailable(connector))
     ),
     available: (connector) =>
       connector.id === 'webhooks'

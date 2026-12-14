@@ -8,8 +8,9 @@ import type { ConnectorGitHubInstallations } from '../connector-cloud/connector-
 import type { InstalledTelegramHost, TelegramHostService } from '../telegram/telegram-host-install'
 import type { IMessageHost } from '../imessage/imessage-host'
 import type { InstalledLarkHost, LarkHostService } from '../lark/lark-host-install'
-import { forgetLocalConnectorBot } from '../connector-cloud/local-connector-host-lifecycle'
 import { forgetWeixinHostBot, type WeixinHostSlot } from '../weixin/weixin-host-install'
+import type { InstalledWeComHost, WeComHostService } from '../wecom/wecom-host-install'
+import { forgetLocalConnectorBots } from '../connector-cloud/local-connector-bot-forget'
 import { BotChangeNotices } from '../bots/bot-change-notices'
 import { deleteAutomationsOfBot } from '../bots/bot-automations-removal'
 import { syncBotAutomationAgents } from '../bots/bot-automation-agent-sync'
@@ -71,6 +72,9 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
   larkHostLifecycle: Omit<InstalledLarkHost, 'stop'> | null = null
   /** Local personal Weixin host and its lazy lifecycle; both filled once a bot has an account. */
   weixin: WeixinHostSlot = { service: null, lifecycle: null }
+  /** Local WeCom host lifecycle manager; lazily initialized once a bot has a WeCom bot or setup starts. */
+  wecomHost: WeComHostService | null = null
+  wecomHostLifecycle: Omit<InstalledWeComHost, 'stop'> | null = null
   imessageHost: IMessageHost | null = null
 
   private readonly botWriteListeners = new Set<() => void>()
@@ -141,8 +145,7 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
       const salvage = hostSalvageStore()
       void salvage.forget(botId).catch(() => undefined)
       await this.forgetSharedBot(botId)
-      forgetLocalConnectorBot(this.telegramHost, this.telegramHostLifecycle, botId)
-      void this.larkHost?.forgetBot(botId).catch(() => undefined)
+      forgetLocalConnectorBots(this, botId)
       forgetWeixinHostBot(this.weixin, botId)
       void this.bots.slackIcons.forget(botId).catch(() => undefined)
     }
