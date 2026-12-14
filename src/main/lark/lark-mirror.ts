@@ -144,7 +144,7 @@ export function resolveLarkDmTarget(
 /** The bound link proven to be the owner's DM at the moment of posting: it is the owner's DM link for
  *  this exact conversation, and its opener's id still matches the credential's trusted owner. Null when
  *  it cannot be proven (a member's DM, an unpaired app, a link with no opener, or a rebound chat). */
-function ownerDmLink(
+export function larkOwnerDmLink(
   deps: {
     seam: () => ExternalConversationSeam | null
     getOwnerOpenId: (appId: string) => string | null
@@ -197,7 +197,7 @@ export async function deliverLarkMirrorTurn(
   }
   // The destination must be the owner's DM, proven now from the trusted owner identity — never a
   // member's DM that displaced the owner's link on the bot's shared Chat.
-  if (!ownerDmLink(deps, parsed.appId, externalId)) {
+  if (!larkOwnerDmLink(deps, parsed.appId, externalId)) {
     console.warn('[lark-bridge] mirrored turn refused: DM is not the owner’s', {
       appId: parsed.appId,
       externalId
