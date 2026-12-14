@@ -1,408 +1,33 @@
 // One automation result, one chat: a run whose results go to the bot's preferred notification target
 // must reach that target once and leave nothing in the conversation it ran in — not when that
-// conversation is another app's owner DM, not when its DM still holds a turn slot from a reply that
-// never ended, and not when that DM has been rebound. The real turn end, the real LarkBridge over a
-// fake Feishu service, and the real senders are used, so this is the production path minus Electron.
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { BotSchema, type Bot } from '../../shared/bot-types'
-import type { AutomationRunMessage } from '../../shared/automations/automation-run-message'
-import type { BotNotifyResult } from '../../shared/bots/bot-preferred-notify'
-import type {
-  ConversationEvent,
-  ConversationWatchListener
-} from '../external-conversations/external-conversation-events'
-import type { EndedChatTurn } from '../external-conversations/external-conversation-ended-turn'
-import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
-import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
-import {
-  endMirroredTurn,
-  type ChatTurnEnd
-} from '../external-conversations/external-conversation-turn-ends'
-import { FakeLarkServer } from '../lark/__tests__/fake-lark-server'
+// conversation is another app's owner DM, not when its DM still holds a reply that never ended, not
+// when that DM has been rebound, and not when another reply is waiting behind it. The real turn end,
+// the real LarkBridge over a fake Feishu service, and the real senders are used, so this is the
+// production path minus Electron.
+import { afterEach, describe, expect, it } from 'vitest'
 import { larkConversationExternalId } from '../lark/lark-message-text'
-import { LarkCredentialStore } from '../lark/lark-credential-store'
-import { LarkHostService } from '../lark/lark-host-service'
-import { LarkStateStore } from '../lark/lark-state-store'
-import { FakeTelegramServer } from '../telegram/__tests__/fake-telegram-server'
-import { TelegramBotApiClient } from '../telegram/telegram-bot-api'
-import type { TelegramBotCredential } from '../telegram/telegram-credential-store'
-import { TelegramStateStore } from '../telegram/telegram-state-store'
-import { postToPreferredNotify, runtimeBotNotify } from './bot-notify'
 import {
-  deliverBotRunResult,
-  type BotRunDeliveryDependencies,
-  type BotRunResult
-} from './bot-run-results'
+  APP_A,
+  APP_B,
+  DM_ADA,
+  DM_BEA,
+  ORDINARY_TEXT,
+  RUN_TEXT,
+  TG_OWNER,
+  createHarness,
+  disposeHarnesses,
+  openOwnerDm
+} from './bot-preferred-notify-stage.test-fixture'
+import {
+  deliverRun,
+  directTurnEnd,
+  mirroredTurnEnd,
+  openerWith,
+  textOps,
+  waitFor
+} from './bot-preferred-notify-turns.test-fixture'
 
-const APP_A = 'cli_a1b2c3d4e5f60001'
-const APP_B = 'cli_b1b2c3d4e5f60002'
-const DM_ADA = 'oc_dm_ada'
-const DM_BEA = 'oc_dm_bea'
-const OWNER_ADA = 'ou_owner_ada'
-const OWNER_BEA = 'ou_owner_bea'
-const TG_TOKEN = ['500001001', `TEST_ONLY_${'b'.repeat(20)}`].join(':')
-const TG_OWNER = '500001'
-const RUN_TEXT = 'Result: 12 checks passed.'
-const ORDINARY_TEXT = 'Here is the ordinary answer.'
-
-const dirs: string[] = []
-const servers: FakeLarkServer[] = []
-const telegramServers: FakeTelegramServer[] = []
-
-afterEach(async () => {
-  for (const server of servers.splice(0)) {
-    await server.close()
-  }
-  for (const server of telegramServers.splice(0)) {
-    await server.close()
-  }
-  for (const dir of dirs.splice(0)) {
-    rmSync(dir, { recursive: true, force: true })
-  }
-})
-
-type RecordedStart = { externalId: string; botId: string; prompt: string }
-
-/** The seam as the bridge uses it: a watch it subscribes, the starts a DM makes, and the links a
- *  mirrored turn is proven against (the DM's owner opener, the chat it is bound to now). */
-function makeSeam() {
-  const listeners = new Set<ConversationWatchListener>()
-  const starts: RecordedStart[] = []
-  const links = new Map<string, ExternalConversationLink>()
-  const sessionByExternalId = new Map<string, string>()
-  const worktreeId = 'folder:scout'
-  const seam = {
-    watch: (_host: unknown, listener: ConversationWatchListener) => {
-      listeners.add(listener)
-      return () => listeners.delete(listener)
-    },
-    linkedChat: (key: { source: string; externalId: string }) => {
-      const sessionId = sessionByExternalId.get(key.externalId)
-      return sessionId ? { sessionId, worktreeId } : null
-    },
-    linkForSession: (sessionId: string) => links.get(sessionId) ?? null,
-    start: async (
-      _host: unknown,
-      key: { externalId: string },
-      _deliveryId: string,
-      input: { target: { botId: string }; prompt: string }
-    ) => {
-      starts.push({ externalId: key.externalId, botId: input.target.botId, prompt: input.prompt })
-      return { conversation: key, initial: { outcome: 'accepted' as const } }
-    },
-    send: async () => ({ outcome: 'accepted' as const }),
-    answer: async () => ({ outcome: 'accepted' as const }),
-    cancel: async () => ({ outcome: 'accepted' as const }),
-    emit: (event: ConversationEvent) => {
-      for (const listener of listeners) {
-        listener(event)
-      }
-    }
-  }
-  /** Binds a DM to a chat with its owner's opener: the proof the mirror checks before posting. */
-  const linkOwnerDm = (externalId: string, sessionId: string, paneKey: string) => {
-    const link: ExternalConversationLink = {
-      source: 'lark',
-      externalId,
-      sessionId,
-      agent: 'claude',
-      paneKey,
-      bot: { kind: 'bot-chat', botId: 'bot-scout' },
-      opener: { role: 'owner', dm: true, openId: OWNER_ADA },
-      createdAt: 1
-    }
-    links.set(sessionId, link)
-    sessionByExternalId.set(externalId, sessionId)
-  }
-  return {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the bridge calls only watch/start/linkedChat/linkForSession for these flows.
-    seam: seam as unknown as ExternalConversationSeam,
-    starts,
-    emit: seam.emit,
-    linkOwnerDm
-  }
-}
-
-const botRecord = (preferredNotify?: Bot['preferredNotify'], telegram = false): Bot =>
-  BotSchema.parse({
-    id: 'bot-scout',
-    name: 'Scout',
-    hostId: 'local',
-    folder: 'scout',
-    folderWorkspaceId: 'ws-scout',
-    agent: 'claude',
-    avatar: null,
-    paused: false,
-    notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true },
-    members: [],
-    slack: null,
-    linear: null,
-    github: null,
-    larkApps: [
-      { appId: APP_A, region: 'feishu', botName: 'Scout', ownerOpenId: OWNER_ADA },
-      { appId: APP_B, region: 'lark', botName: 'Scout Two', ownerOpenId: OWNER_BEA }
-    ],
-    ...(telegram
-      ? { telegramBots: [{ telegramBotId: '500001001', botUsername: 'scout_notify_bot' }] }
-      : {}),
-    ...(preferredNotify ? { preferredNotify } : {}),
-    createdAt: 1_700_000_000_000,
-    updatedAt: 1_700_000_000_000
-  })
-
-async function createHarness(options: { telegramOwner?: string } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), 'bot-notify-run-'))
-  dirs.push(dir)
-  const server = new FakeLarkServer()
-  server.registerApp({
-    appId: APP_A,
-    appSecret: 'sec_a',
-    botOpenId: 'ou_bot_a',
-    botName: 'Scout'
-  })
-  server.registerApp({
-    appId: APP_B,
-    appSecret: 'sec_b',
-    botOpenId: 'ou_bot_b',
-    botName: 'Scout Two'
-  })
-  await server.start()
-  servers.push(server)
-
-  const credentialStore = new LarkCredentialStore(join(dir, 'apps.enc'))
-  await credentialStore.saveApp({
-    appId: APP_A,
-    appSecret: 'sec_a',
-    region: 'feishu',
-    botId: 'bot-scout',
-    ownerOpenId: OWNER_ADA,
-    ownerChatId: DM_ADA,
-    ownerName: 'Ada',
-    botOpenId: 'ou_bot_a',
-    botName: 'Scout'
-  })
-  await credentialStore.saveApp({
-    appId: APP_B,
-    appSecret: 'sec_b',
-    region: 'lark',
-    botId: 'bot-scout',
-    ownerOpenId: OWNER_BEA,
-    ownerChatId: DM_BEA,
-    ownerName: 'Bea',
-    botOpenId: 'ou_bot_b',
-    botName: 'Scout Two'
-  })
-
-  const bots: Bot[] = [
-    options.telegramOwner !== undefined
-      ? botRecord({ connector: 'telegram', telegramBotId: '500001001' }, true)
-      : botRecord({ connector: 'lark', appId: APP_B })
-  ]
-  const fakeSeam = makeSeam()
-  const stateStore = new LarkStateStore(':memory:')
-  const service = new LarkHostService({
-    userDataPath: dir,
-    getBots: () => bots,
-    seam: () => fakeSeam.seam,
-    host: () => ({}),
-    credentialStore,
-    stateStore,
-    isEnabled: () => true,
-    domainOverride: server.baseUrl,
-    now: () => 1_700_000_000_000,
-    connectRetryBaseMs: 20,
-    outboxRetryBaseMs: 20
-  })
-  await service.start()
-  await server.waitForClient(APP_A)
-  await server.waitForClient(APP_B)
-
-  let telegramService: FakeTelegramServer | null = null
-  let telegramClient: TelegramBotApiClient | null = null
-  let telegramCredential: TelegramBotCredential | null = null
-  if (options.telegramOwner !== undefined) {
-    telegramService = new FakeTelegramServer()
-    telegramService.registerBot(TG_TOKEN, {
-      id: 500001001,
-      is_bot: true,
-      first_name: 'Scout',
-      username: 'scout_notify_bot'
-    })
-    const baseUrl = await telegramService.start()
-    telegramServers.push(telegramService)
-    telegramClient = new TelegramBotApiClient({ token: TG_TOKEN, apiBaseUrl: baseUrl })
-    telegramCredential = {
-      telegramBotId: '500001001',
-      botToken: TG_TOKEN,
-      botUsername: 'scout_notify_bot',
-      botName: 'Scout',
-      botId: 'bot-scout',
-      ...(options.telegramOwner ? { ownerUserId: options.telegramOwner } : {}),
-      updatedAt: '2026-12-14T00:00:00.000Z'
-    }
-  }
-
-  // The runtime the host wires: its live connectors, read fresh by every send.
-  const runtime = {
-    larkHost: service,
-    larkHostLifecycle: null,
-    telegramHost: telegramCredential
-      ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: runtimeBotNotify reads only these four members of a Telegram host.
-        ({
-          credentialStore: { getBot: async () => telegramCredential },
-          getClient: () => telegramClient,
-          stateStore: new TelegramStateStore(':memory:'),
-          getPollerDiagnostics: () => null
-        } as unknown as NonNullable<Parameters<typeof runtimeBotNotify>[0]['telegramHost']>)
-      : null,
-    telegramHostLifecycle: null,
-    bots: { list: () => bots }
-  }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: runtimeBotNotify reads only the bot store and the two connector hosts above.
-  const delivery = runtimeBotNotify(runtime as unknown as Parameters<typeof runtimeBotNotify>[0])
-
-  return {
-    server,
-    service,
-    credentialStore,
-    bots,
-    bot: bots[0]!,
-    fakeSeam,
-    delivery,
-    telegramService
-  }
-}
-
-/** An inbound owner DM opens the bridge's turn slot for that DM, as a real reply that never ended does. */
-async function openOwnerDm(server: FakeLarkServer, appId: string, chatId: string, text: string) {
-  await server.pushEvent(appId, 'im.message.receive_v1', {
-    sender: { sender_id: { open_id: OWNER_ADA }, sender_type: 'user' },
-    message: {
-      message_id: `om_${chatId}_${Date.now()}`,
-      chat_id: chatId,
-      chat_type: 'p2p',
-      message_type: 'text',
-      content: JSON.stringify({ text })
-    }
-  })
-}
-
-/** The real end of a chat turn, as ChatTurns ends it for a turn the DM didn't ask for. */
-function mirroredTurnEnd(
-  externalId: string,
-  sessionId: string,
-  read: EndedChatTurn,
-  emit: (event: ConversationEvent) => void
-): void {
-  const ended: ChatTurnEnd['ended'] = {
-    kind: 'turn-ended',
-    conversation: { source: 'lark', externalId },
-    worktreeId: 'folder:scout',
-    paneKey: `chat:${sessionId}`,
-    turnId: 10,
-    stopReason: 'success',
-    at: 20
-  }
-  const news: ChatTurnEnd['news'] = {
-    kind: 'turn-ended',
-    sessionId,
-    outcome: 'success',
-    at: 20,
-    readTurn: async () => read
-  }
-  const end: ChatTurnEnd = {
-    ended,
-    news,
-    agent: 'claude',
-    emit,
-    turnFor: () => ({}),
-    workersChecked: async () => {},
-    current: () => true,
-    leave: { settle: () => {} }
-  }
-  endMirroredTurn(
-    end,
-    // A mirrored turn's end is released to the seam; a suppressed one is emitted directly. Both
-    // reach the connector bridge the same way in production.
-    { release: (event) => emit(event) },
-    {
-      source: 'lark',
-      externalId,
-      sessionId,
-      agent: 'claude',
-      paneKey: `chat:${sessionId}`,
-      bot: { kind: 'bot-chat', botId: 'bot-scout' },
-      createdAt: 1
-    }
-  )
-}
-
-const runMessage = (notify?: 'preferred'): AutomationRunMessage => ({
-  runId: 'run-1',
-  automation: {
-    id: 'automation-1',
-    name: 'Nightly check',
-    enabled: true,
-    nextRunAt: 2,
-    updatedAt: 3,
-    dtstart: 1,
-    rrule: 'FREQ=DAILY',
-    workspaceId: null
-  },
-  trigger: 'scheduled',
-  instructionsLength: 4,
-  ...(notify ? { notify } : {})
-})
-
-const openerWith = (notify?: 'preferred'): EndedChatTurn['opener'] => ({
-  itemId: 'opener-1',
-  revision: 1,
-  sequence: 1,
-  observedAt: 1,
-  body: {
-    kind: 'message',
-    role: 'user',
-    blocks: [{ type: 'text', text: 'Run the nightly check.' }],
-    origin: 'automation-run',
-    automationRun: runMessage(notify)
-  }
-})
-
-/** The run's own result, delivered the way the host delivers it. */
-async function deliverRun(
-  bot: Bot,
-  delivery: ReturnType<typeof runtimeBotNotify>
-): Promise<{ completion: { error?: string | null }; notes: { noteId: string; text: string }[] }> {
-  const notes: { noteId: string; text: string }[] = []
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this branch reads only these three deps.
-  const deps = {
-    postPreferredNotify: (target: Bot, text: string, uuid: string): Promise<BotNotifyResult> =>
-      postToPreferredNotify(delivery, { botId: target.id, text, uuid }, () => [bot]),
-    noteToRun: async (_sessionId: string, noteId: string, text: string) => {
-      notes.push({ noteId, text })
-    }
-  } as unknown as BotRunDeliveryDependencies
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: deliverBotRunResult reads only these fields for this branch.
-  const result = {
-    automation: { id: 'automation-1', name: 'Nightly check', dtstart: 1 },
-    run: { id: 'run-1', trigger: 'scheduled' },
-    bot,
-    target: { runsIn: 'chat', resultsTo: 'preferred', letBotReact: false },
-    sessionId: 'session-run',
-    ended: { outcome: 'success', message: RUN_TEXT }
-  } as BotRunResult
-  return { completion: await deliverBotRunResult(deps, result), notes }
-}
-
-const textOps = (server: FakeLarkServer, text: string) =>
-  server.ops.filter((op) => op.content?.includes(text))
-
-const waitFor = async (assert: () => void) => {
-  await vi.waitFor(assert, { timeout: 5000 })
-}
+afterEach(disposeHarnesses)
 
 describe('a preferred-notification run that ran in another app’s owner DM', () => {
   it('posts the result once to the preferred app’s owner and leaves nothing in the DM it ran in', async () => {
@@ -435,10 +60,21 @@ describe('a preferred-notification run that ran in another app’s owner DM', ()
     const { server, bot, delivery, fakeSeam } = await createHarness()
     await openOwnerDm(server, APP_A, DM_ADA, 'status report')
     await waitFor(() => expect(fakeSeam.starts).toHaveLength(1))
-    // Another chat now holds the DM (the old chat's turn never ended here).
+    // The run's own chat held this DM; another chat took it over before the run's end arrived, so
+    // the seam's link now names that other chat — a real rebind, as routing writes it.
+    fakeSeam.linkOwnerDm(
+      larkConversationExternalId(APP_A, DM_ADA),
+      'session-run',
+      'chat:session-run'
+    )
+    fakeSeam.linkOwnerDm(
+      larkConversationExternalId(APP_A, DM_ADA),
+      'session-other',
+      'chat:session-other'
+    )
     mirroredTurnEnd(
       larkConversationExternalId(APP_A, DM_ADA),
-      'session-rebound',
+      'session-run',
       { opener: openerWith('preferred'), lastAssistantMessage: RUN_TEXT },
       fakeSeam.emit
     )
@@ -446,6 +82,49 @@ describe('a preferred-notification run that ran in another app’s owner DM', ()
     expect(completion.error).toBeUndefined()
     await waitFor(() => expect(server.ops.filter((op) => op.targetId === DM_BEA)).toHaveLength(1))
     expect(textOps(server, RUN_TEXT).map((op) => op.targetId)).toEqual([DM_BEA])
+  })
+
+  it('leaves the next reply’s turn and its status card alone when its own end arrives late', async () => {
+    const { server, bot, delivery, fakeSeam } = await createHarness()
+    // Ada's next question is the turn waiting in the DM: its slot and status card are open when the
+    // run's end arrives late (the run read its journal and workers before emitting).
+    await openOwnerDm(server, APP_A, DM_ADA, 'and the tests?')
+    await waitFor(() =>
+      expect(fakeSeam.starts.some((s) => s.prompt === 'and the tests?')).toBe(true)
+    )
+    const waitingCard = () =>
+      server.ops.find(
+        (op) => op.kind === 'send' && op.targetId === DM_ADA && op.content?.includes('Thinking')
+      )
+    await waitFor(() => expect(waitingCard()).toBeDefined())
+
+    mirroredTurnEnd(
+      larkConversationExternalId(APP_A, DM_ADA),
+      'session-run',
+      { opener: openerWith('preferred'), lastAssistantMessage: RUN_TEXT },
+      fakeSeam.emit
+    )
+    const { completion } = await deliverRun(bot, delivery)
+    expect(completion.error).toBeUndefined()
+    // The run's end is not that turn's answer: its status card is still the waiting turn's.
+    expect(
+      server.ops.some((op) => op.kind === 'delete' && op.messageId === waitingCard()!.messageId)
+    ).toBe(false)
+
+    // That turn's own answer (the bridge's direct fallback needs its slot) still arrives.
+    directTurnEnd(
+      larkConversationExternalId(APP_A, DM_ADA),
+      'session-question',
+      ORDINARY_TEXT,
+      fakeSeam.emit
+    )
+    await waitFor(() =>
+      expect(server.ops.some((op) => op.content?.includes(ORDINARY_TEXT))).toBe(true)
+    )
+    // B got its notification, A only its own waiting answer, and the result text never reached A.
+    expect(textOps(server, RUN_TEXT).map((op) => op.targetId)).toEqual([DM_BEA])
+    expect(textOps(server, ORDINARY_TEXT).map((op) => op.targetId)).toEqual([DM_ADA])
+    expect(server.uploads).toEqual([])
   })
 
   it('still posts an ordinary turn’s reply in the DM it ran in, once', async () => {

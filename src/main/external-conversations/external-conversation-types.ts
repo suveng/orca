@@ -28,6 +28,14 @@ export type ConversationPane = {
   paneKey: string
 }
 
+/** A turn end's delivery flags. `stateOnly`: its answer goes through the reply outbox. `resultPosted
+ *  Elsewhere`: an automation run's words were posted by the result path, so no connector may post
+ *  them and none may take a conversation's waiting turn for them. */
+export type ConversationTurnEndFlags = {
+  stateOnly?: true
+  resultPostedElsewhere?: true
+}
+
 export function conversationPane(
   link: ExternalConversationLink,
   worktreeId: string

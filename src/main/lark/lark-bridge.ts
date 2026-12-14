@@ -297,7 +297,9 @@ export class LarkBridge {
       }
       return
     }
-    if (event.kind === 'turn-ended') {
+    // An end whose words another path posted is not this chat's to answer, and it must not take the
+    // chat's waiting turn or its status card: those may belong to a reply still to come.
+    if (event.kind === 'turn-ended' && !event.resultPostedElsewhere) {
       const ended = queue.shift()!
       if (queue.length === 0) {
         this.turns.delete(externalId)

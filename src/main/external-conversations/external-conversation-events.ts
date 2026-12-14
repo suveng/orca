@@ -34,6 +34,7 @@ import {
   conversationPane,
   replyTargetOf,
   type ConversationPane,
+  type ConversationTurnEndFlags,
   type ReplyTarget
 } from './external-conversation-types'
 
@@ -75,11 +76,9 @@ export type ConversationEvent =
       mirror?: true | 'run-posts-feishu'
       /** Whom a turn no delivery started acts for, so its final post counts as them on Slack. */
       turnFor?: ConnectorTurnFor
-      /** The thread's turn state only: its answer goes through the reply outbox. */
-      stateOnly?: true
       /** Paused at a usage limit with a known reset: an automatic continue picks it up then. */
       resumes?: true
-    })
+    } & ConversationTurnEndFlags)
   // Whether orchestration workers or Claude background tasks the chat started still run, told on each change.
   | (ConversationPane &
       NonNullable<WorkersSnapshot['workers']> & { kind: 'workers'; running: boolean })

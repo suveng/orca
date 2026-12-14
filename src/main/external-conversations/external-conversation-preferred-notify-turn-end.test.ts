@@ -107,9 +107,14 @@ describe('an automation run that delivers to the preferred notification connecto
     await flush()
     expect(released).toEqual([])
     expect(emitted).toHaveLength(1)
-    // State only, and no words: a connector bridge would otherwise post the result into the chat the
-    // run happened in while that chat still holds a reply (the double-send this prevents).
-    expect(emitted[0]).toMatchObject({ kind: 'turn-ended', origin: 'local', stateOnly: true })
+    // No words, and marked as posted elsewhere: a connector bridge would otherwise post the result
+    // into the chat the run happened in, and take that chat's waiting turn for it.
+    expect(emitted[0]).toMatchObject({
+      kind: 'turn-ended',
+      origin: 'local',
+      stateOnly: true,
+      resultPostedElsewhere: true
+    })
     expect('mirror' in (emitted[0] ?? {})).toBe(false)
     expect('lastAssistantMessage' in (emitted[0] ?? {})).toBe(false)
   })
@@ -154,7 +159,7 @@ describe('an automation run that delivers to the preferred notification connecto
     endMirroredTurn(end, mirrored, LINK)
     await flush()
     expect(released).toEqual([])
-    expect(emitted[0]).toMatchObject({ stateOnly: true })
+    expect(emitted[0]).toMatchObject({ stateOnly: true, resultPostedElsewhere: true })
     expect('lastAssistantMessage' in (emitted[0] ?? {})).toBe(false)
   })
 
