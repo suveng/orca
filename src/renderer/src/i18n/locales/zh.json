@@ -34457,7 +34457,8 @@
       "gone": "这个目标已不再连接到此机器人，无法投递。请另选一个目标。",
       "replyOnly": "仅回复：不能主动给主人发消息。",
       "noTargets": "请先连接飞书 / Lark 或 Telegram：只有与主人配对过的连接器才能接收这类消息。",
-      "saveFailed": "保存通知目标失败，请重试。"
+      "saveFailed": "保存通知目标失败，请重试。",
+      "disconnected": "已断开：服务拒绝了保存的凭据，重新连接前无法投递。"
     }
   },
   "speechModelUpdate": {

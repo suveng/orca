@@ -118,6 +118,17 @@ describe('resolving which target a proactive notification goes to', () => {
     ).toMatchObject({ ok: false, refusal: 'connector_off' })
   })
 
+  it('sends nothing to a target its service no longer accepts', () => {
+    const target = { connector: 'lark', appId: APP_A }
+    expect(
+      resolveBotNotifyTarget(bot({ preferredNotify: target }), {
+        connectorOn: on,
+        paired,
+        usable: nothing
+      })
+    ).toMatchObject({ ok: false, refusal: 'target_disconnected', label: 'Scout Feishu' })
+  })
+
   it('refuses a connector-only record rather than picking one of its apps', () => {
     expect(
       resolveBotNotifyTarget(bot({ preferredNotify: { connector: 'lark' } }), {

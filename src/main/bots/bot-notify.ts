@@ -27,6 +27,8 @@ export type BotNotifyDelivery = {
   connectorOn: (connector: string) => Promise<boolean>
   /** Whether that exact app or bot has a paired owner right now. */
   paired: (target: BotPreferredNotify) => Promise<boolean>
+  /** Whether its service still accepts it, when the host can tell (a rejected credential cannot post). */
+  usable?: (target: BotPreferredNotify) => Promise<boolean>
   /** Posts to the proven owner DM through Feishu / Lark. */
   postLark: (input: {
     botId: string
@@ -72,15 +74,17 @@ export async function postToPreferredNotify(
   const target = bot.preferredNotify
   // Both facts are read for the one target before resolving, so a target whose connector was switched
   // off or whose owner was unpaired meanwhile sends nothing.
-  const [paired, connectorOn] = target
+  const [paired, connectorOn, usable] = target
     ? await Promise.all([
         deps.paired(target).catch(() => false),
-        deps.connectorOn(target.connector).catch(() => false)
+        deps.connectorOn(target.connector).catch(() => false),
+        deps.usable?.(target).catch(() => true) ?? true
       ])
-    : [false, false]
+    : [false, false, true]
   const resolution = resolveBotNotifyTarget(bot, {
     connectorOn: () => connectorOn,
-    paired: () => paired
+    paired: () => paired,
+    usable: () => usable
   })
   if (!resolution.ok) {
     return {
@@ -217,6 +221,28 @@ export function runtimeBotNotify(runtime: OrcaRuntimeService): BotNotifyDelivery
         return Boolean(credential?.ownerUserId)
       }
       return false
+    },
+    usable: async (target) => {
+      if (target.connector === 'lark') {
+        const appId = target.appId
+        const host = await larkHost()
+        // A rejected App Secret fails every post; a reconnect or a stale socket does not.
+        return (
+          !appId ||
+          !host ||
+          host.wsManager.getConnectionState(appId) !== 'failed' ||
+          host.wsManager.getFailureReason(appId) !== 'auth_error'
+        )
+      }
+      if (target.connector === 'telegram') {
+        const telegramBotId = target.telegramBotId
+        const host = await telegramHost()
+        const pollState = telegramBotId
+          ? host?.getPollerDiagnostics(telegramBotId)?.pollState
+          : undefined
+        return pollState !== 'auth_error' && pollState !== 'failed'
+      }
+      return true
     },
     postLark: async ({ botId, appId, text, uuid }) => {
       const host = await larkHost()

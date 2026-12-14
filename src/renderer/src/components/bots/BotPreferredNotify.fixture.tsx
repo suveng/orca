@@ -77,13 +77,13 @@ const LIVE_TELEGRAM = {
   ]
 }
 
-function stubHosts(): () => void {
+function stubHosts(apps: typeof LIVE_APPS = LIVE_APPS): () => void {
   const previous = window.api.runtime.call
   Reflect.set(window.api, 'runtime', {
     ...window.api.runtime,
     call: async (args: { method: string; params?: unknown }) => {
       if (args.method === 'bots.lark.state') {
-        return { ok: true, result: { ok: true, value: { apps: LIVE_APPS } } }
+        return { ok: true, result: { ok: true, value: { apps } } }
       }
       if (args.method === 'bots.telegram.state') {
         return { ok: true, result: { ok: true, value: LIVE_TELEGRAM } }
@@ -144,6 +144,32 @@ export const goneTarget = defineFixture({
         bot={{
           ...INVENTED_BOT,
           preferredNotify: { connector: 'lark', appId: 'cli_d1b2c3d4e5f60004' }
+        }}
+      />
+    </Frame>
+  )
+})
+
+const REJECTED_APPS = LIVE_APPS.map((app) =>
+  app.appId === APP_TWO.appId
+    ? { ...app, wsState: 'failed' as const, wsFailureReason: 'auth_error' as const }
+    : app
+)
+
+/** The preferred app's credentials were rejected: shown disconnected, and not selectable. */
+export const disconnectedTarget = defineFixture({
+  width: 420,
+  setup: () => {
+    const restore = stubHosts(REJECTED_APPS)
+    shotsIn('en')()
+    return restore
+  },
+  render: () => (
+    <Frame>
+      <BotPreferredNotify
+        bot={{
+          ...INVENTED_BOT,
+          preferredNotify: { connector: 'lark', appId: APP_TWO.appId }
         }}
       />
     </Frame>

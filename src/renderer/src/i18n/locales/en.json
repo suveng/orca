@@ -34496,7 +34496,8 @@
       "gone": "This is no longer connected to the bot, so nothing can be sent. Choose another target.",
       "replyOnly": "Replies only: it can’t message the owner on its own.",
       "noTargets": "Connect Feishu / Lark or Telegram first: only a connector paired with your owner can take these messages.",
-      "saveFailed": "Could not save the notification target. Try again."
+      "saveFailed": "Could not save the notification target. Try again.",
+      "disconnected": "Disconnected: its service rejected the saved credentials, so nothing can be sent until it is reconnected."
     }
   },
   "plugins": {

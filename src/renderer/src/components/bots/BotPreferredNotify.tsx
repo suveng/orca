@@ -24,11 +24,25 @@ import { botDiscordServers, botSlackApps, type Bot } from '../../../../shared/bo
 import { BotConnectorCaption } from './bot-connector-people'
 import { botErrorMessage } from './bot-presentation'
 
+/** Saves the choice; returns the failure instead of throwing, so the component stays bailout-free. */
+async function savePreferredTarget(
+  bot: Bot,
+  target: BotPreferredNotify | null
+): Promise<Error | null> {
+  try {
+    await updateBot(bot, { preferredNotify: target })
+    return null
+  } catch (error: unknown) {
+    return error instanceof Error ? error : new Error(String(error))
+  }
+}
+
 /** What a person sees for one candidate: whether it can send now, and if not, why. */
 type CandidateState =
   | 'effective'
   | 'chosen'
   | 'not_paired'
+  | 'disconnected'
   | 'connector_off'
   | 'gone'
   | 'reply_only'
@@ -48,7 +62,7 @@ const NONE = 'none'
 function larkPairState(
   view: ReturnType<typeof useBotLark>,
   appId: string
-): 'paired' | 'not_paired' | 'off' | 'unknown' {
+): 'paired' | 'not_paired' | 'disconnected' | 'off' | 'unknown' {
   if (view.status === 'off') {
     return 'off'
   }
@@ -59,13 +73,17 @@ function larkPairState(
   if (!app) {
     return 'unknown'
   }
+  // The service rejected the saved credentials: nothing can be posted until it is reconnected.
+  if (app.wsState === 'failed' && app.wsFailureReason === 'auth_error') {
+    return 'disconnected'
+  }
   return app.ownerOpenId ? 'paired' : 'not_paired'
 }
 
 function telegramPairState(
   view: ReturnType<typeof useBotTelegram>,
   telegramBotId: string
-): 'paired' | 'not_paired' | 'off' | 'unknown' {
+): 'paired' | 'not_paired' | 'disconnected' | 'off' | 'unknown' {
   if (view.status === 'off') {
     return 'off'
   }
@@ -75,6 +93,10 @@ function telegramPairState(
   const bot = view.telegram.bots.find((entry) => entry.telegramBotId === telegramBotId)
   if (!bot) {
     return 'unknown'
+  }
+  // Telegram refused the bot's token: nothing can be posted until it is reconnected.
+  if (bot.pollState === 'auth_error' || bot.pollState === 'failed') {
+    return 'disconnected'
   }
   return bot.ownerTelegramUserId ? 'paired' : 'not_paired'
 }
@@ -129,11 +151,13 @@ export function BotPreferredNotify({
     const state: CandidateState =
       pairState === 'off'
         ? 'connector_off'
-        : pairState === 'not_paired'
-          ? 'not_paired'
-          : savedKey === `${binding.connector}:${binding.targetId}`
-            ? 'effective'
-            : 'chosen'
+        : pairState === 'disconnected'
+          ? 'disconnected'
+          : pairState === 'not_paired'
+            ? 'not_paired'
+            : savedKey === `${binding.connector}:${binding.targetId}`
+              ? 'effective'
+              : 'chosen'
     return {
       key: `${binding.connector}:${binding.targetId}`,
       target: binding.target,
@@ -161,16 +185,14 @@ export function BotPreferredNotify({
         ? null
         : (candidates.find((candidate) => candidate.key === value)?.target ?? gone?.target ?? null)
     setSaving(true)
-    try {
-      await updateBot(bot, { preferredNotify: target })
-    } catch (error: unknown) {
+    const failure = await savePreferredTarget(bot, target)
+    setSaving(false)
+    if (failure) {
       toast.error(
         t('bots.preferredNotify.saveFailed', 'Could not save the notification target. Try again.')
       )
-      console.warn('[bots] saving the preferred notification connector failed', error)
-      console.warn(botErrorMessage(error))
-    } finally {
-      setSaving(false)
+      console.warn('[bots] saving the preferred notification connector failed', failure)
+      console.warn(botErrorMessage(failure))
     }
   }
 
@@ -185,6 +207,11 @@ export function BotPreferredNotify({
         return t(
           'bots.preferredNotify.notPaired',
           'No paired owner yet, so nothing can be sent here. Message it from the owner’s account and send the pairing code it gives.'
+        )
+      case 'disconnected':
+        return t(
+          'bots.preferredNotify.disconnected',
+          'Disconnected: its service rejected the saved credentials, so nothing can be sent until it is reconnected.'
         )
       case 'connector_off':
         return t(
@@ -210,6 +237,7 @@ export function BotPreferredNotify({
     readOnly ||
     saving ||
     candidate.state === 'not_paired' ||
+    candidate.state === 'disconnected' ||
     candidate.state === 'connector_off' ||
     candidate.state === 'gone' ||
     candidate.state === 'reply_only'

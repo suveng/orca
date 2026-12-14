@@ -125,6 +125,8 @@ export type BotNotifyHostFacts = {
   connectorOn: (connector: string) => boolean
   /** Whether that exact target has a paired owner right now. */
   paired: (target: BotPreferredNotify) => boolean
+  /** Whether its service still accepts it (a rejected credential is not deliverable); absent reads yes. */
+  usable?: (target: BotPreferredNotify) => boolean
 }
 
 export type BotNotifyResolution =
@@ -182,6 +184,17 @@ export function resolveBotNotifyTarget(
     return {
       ok: false,
       refusal: 'connector_off',
+      target,
+      connector: target.connector,
+      connectorName,
+      label: binding.name,
+      idTail: binding.idTail
+    }
+  }
+  if (facts.usable && !facts.usable(target)) {
+    return {
+      ok: false,
+      refusal: 'target_disconnected',
       target,
       connector: target.connector,
       connectorName,

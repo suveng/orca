@@ -24,6 +24,7 @@ function harness(options: {
   larkApps?: string[]
   telegram?: boolean
   paired?: boolean
+  usable?: boolean
   on?: boolean
   answer?: BotNotifySendResult
 }) {
@@ -31,6 +32,7 @@ function harness(options: {
   const delivery: BotNotifyDelivery = {
     connectorOn: async () => options.on ?? true,
     paired: async () => options.paired ?? true,
+    usable: async () => options.usable ?? true,
     postLark: async ({ botId, appId, text, uuid }) => {
       sent.push({ connector: 'lark', botId, appId, text, ...(uuid ? { uuid } : {}) })
       return options.answer ?? { ok: true }
@@ -120,6 +122,17 @@ describe('sending a bot’s proactive notification', () => {
       await postToPreferredNotify(off.delivery, { botId: 'bot-scout', text: 'Hi' }, off.bots)
     ).toMatchObject({ ok: false, refusal: 'connector_off' })
     expect(off.sent).toEqual([])
+  })
+
+  it('sends nothing through a target the service rejected', async () => {
+    const { sent, delivery, bots } = harness({
+      preferredNotify: { connector: 'lark', appId: APP_A },
+      usable: false
+    })
+    expect(
+      await postToPreferredNotify(delivery, { botId: 'bot-scout', text: 'Hi' }, bots)
+    ).toMatchObject({ ok: false, refusal: 'target_disconnected' })
+    expect(sent).toEqual([])
   })
 
   it('carries a run’s uuid as the Feishu delivery id, so a retry does not post twice', async () => {

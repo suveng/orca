@@ -67,6 +67,7 @@ export const BOT_NOTIFY_REFUSALS = [
   'ambiguous',
   'target_gone',
   'not_paired',
+  'target_disconnected',
   'connector_off',
   'send_failed'
 ] as const
@@ -119,6 +120,8 @@ export function botNotifyRefusalLine(result: Extract<BotNotifyResult, { ok: fals
       return `${target} is no longer connected to this bot, so nothing was sent. Choose another target in ${where}.`
     case 'not_paired':
       return `${target} has no paired owner yet, so nothing was sent. Message it from the owner’s account, send the pairing code it gives, and try again.`
+    case 'target_disconnected':
+      return `${target} is disconnected — its service rejected the saved credentials — so nothing was sent. Reconnect it, then try again.`
     case 'connector_off':
       return `${name} is off on this computer, so nothing was sent.`
     case 'send_failed':
