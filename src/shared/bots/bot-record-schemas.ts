@@ -128,6 +128,19 @@ export const BotLarkAppSchema = lazyZodSchema(() =>
   })
 )
 
+/** A personal Weixin account bound 1:1 to this bot (contains zero secrets). */
+export const BotWeixinAccountSchema = lazyZodSchema(() =>
+  z.object({
+    ilinkBotId: z.string().min(1).max(128),
+    botName: z.string().min(1).max(128).optional(),
+    /** The account that scanned the bind QR: a hint only, never the authorization. */
+    scanUserId: z.string().min(1).max(128).optional(),
+    /** Set only after the bot's owner confirms that sender locally. */
+    ownerUserId: z.string().min(1).max(128).optional(),
+    ownerName: z.string().min(1).max(128).optional()
+  })
+)
+
 /** The account a link was made under; absent on links made before owners were recorded. */
 const createBotLinkOwner = () => ({ ownerUserId: z.string().min(1).optional() })
 
@@ -226,6 +239,12 @@ export const BotSchema = lazyZodSchema(() =>
      *  ("send me the results"). Absent on older records, and on a bot that never chose one: it then
      *  sends nothing instead of guessing a connector. Older hosts drop it. */
     preferredNotify: BotPreferredNotifySchema.optional().catch(undefined),
+    /** Connected personal Weixin accounts; absent on older records, dropped cleanly if malformed. */
+    weixinAccounts: z
+      .array(BotWeixinAccountSchema)
+      .max(BOT_MAX_CONNECTOR_WORKSPACES)
+      .optional()
+      .catch(undefined),
     /** Whether a new Slack thread's chat posts the owner's Orca messages back to it; absent is on.
      *  Teammates' DMs and group DMs start off whatever this says. */
     slackMirror: z.boolean().optional().catch(undefined),
@@ -323,3 +342,4 @@ export type BotLinearLink = z.infer<typeof BotLinearLinkSchema>
 export type BotDiscordLink = z.infer<typeof BotDiscordLinkSchema>
 export type BotTelegramLink = z.infer<typeof BotTelegramLinkSchema>
 export type BotLarkLink = z.infer<typeof BotLarkLinkSchema>
+export type BotWeixinAccount = z.infer<typeof BotWeixinAccountSchema>

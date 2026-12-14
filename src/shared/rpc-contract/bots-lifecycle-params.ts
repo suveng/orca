@@ -18,6 +18,7 @@ import {
   BotDiscordServerSchema,
   BotTelegramBotSchema,
   BotLarkAppSchema,
+  BotWeixinAccountSchema,
   BotLinearSchema,
   BotSlackAppSchema
 } from '../bot-types'
@@ -188,6 +189,10 @@ export const BotUpdate = lazyZodSchema(() =>
         /** The connector and app or account a proactive message nobody addressed goes through; null
          *  clears it. Choosing a Feishu / Lark app here also sets it as the preferred app. */
         preferredNotify: BotPreferredNotifySchema.nullable().optional(),
+        weixinAccounts: z
+          .array(BotWeixinAccountSchema)
+          .max(BOT_MAX_CONNECTOR_WORKSPACES)
+          .optional(),
         skillProjects: z.array(z.string().min(1)).max(BOT_MAX_SKILL_PROJECTS).optional(),
         projectId: z.string().min(1).max(256).nullable().optional(),
         projectSecretGrants: z.array(z.string().min(1).max(128)).max(100).optional(),
