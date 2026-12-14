@@ -234,7 +234,6 @@ export class ChatTurns {
       this.deps.turnEnded?.(paneKey)
     }
     const linked = this.deps.linkedFor(paneKey)
-    const mirrored = news.kind === 'turn-ended' ? this.deps.mirrorTurn?.(news.sessionId) : null
     if (!linked) {
       // Unlinked mid-turn, its end still closes the turn, so a relinked chat's next turn names its delivery.
       if (news.kind !== 'prompt') {
@@ -265,6 +264,8 @@ export class ChatTurns {
     this.startedAt.delete(paneKey)
     this.dates.endedTurn(paneKey)
     const heard = this.told.delete(paneKey) || origin === 'delivery'
+    // Asked last: a turn the outbox owns is delivered, so a mirror refusal for it would lie.
+    const mirrored = this.deps.mirrorTurn?.(news.sessionId, heard) ?? null
     const adopted = this.prompts.adopted.delete(paneKey)
     const persistedAdopted = linked.link.adoptedTurn
     if (persistedAdopted) {
