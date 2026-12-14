@@ -30108,7 +30108,9 @@
       "resultsToPreferredChoose": "{{bot}} has no preferred notification connector yet, so this would send nothing. Choose one in Settings, Bots, Connectors.",
       "resultsToPreferredUnpaired": "That target has no paired owner yet, so this would send nothing. Pair it from the owner’s account first.",
       "resultsToPreferredGone": "The preferred notification target is no longer connected, so this would send nothing. Choose another one for {{bot}} in Settings, Bots, Connectors.",
-      "resultsToPreferredLabel": "Preferred notification connector"
+      "resultsToPreferredLabel": "Preferred notification connector",
+      "resultsToPreferredDisconnected": "Preferred notification connector (credentials rejected)",
+      "resultsToPreferredRejected": "That target is disconnected: its service rejected the saved credentials, so this would send nothing. Reconnect it, then try again."
     },
     "botEvents": {
       "label": "Events",
@@ -34488,7 +34490,7 @@
     },
     "preferredNotify": {
       "title": "Preferred notification connector",
-      "help": "Where {{name}} sends a proactive message when you didn’t name a connector, such as “send me the results”. A direct question is always answered where it was asked.",
+      "help": "Where {{name}} sends a proactive message when you didn’t name a connector, such as “send me the results”. A direct question is always answered where it was asked; turning this off leaves a Feishu / Lark app choice working for scheduled results.",
       "none": "None: proactive messages nobody addressed send nothing",
       "effective": "Preferred and sending now: proactive messages nobody addressed come here.",
       "notPaired": "No paired owner yet, so nothing can be sent here. Message it from the owner’s account and send the pairing code it gives.",

@@ -255,7 +255,7 @@ export function BotPreferredNotify({
       <p className="mb-2 text-xs leading-5 text-muted-foreground">
         {t(
           'bots.preferredNotify.help',
-          'Where {{name}} sends a proactive message when you didn’t name a connector, such as “send me the results”. A direct question is always answered where it was asked.',
+          'Where {{name}} sends a proactive message when you didn’t name a connector, such as “send me the results”. A direct question is always answered where it was asked; turning this off leaves a Feishu / Lark app choice working for scheduled results.',
           { name: bot.name }
         )}
       </p>

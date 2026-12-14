@@ -14,8 +14,15 @@ afterEach(() => {
   Reflect.deleteProperty(window, 'api')
 })
 
+type LiveApp = {
+  appId: string
+  ownerOpenId?: string
+  wsState?: 'connected' | 'failed'
+  wsFailureReason?: 'auth_error'
+}
+
 /** What the host's own status says about a bot's apps: only this can mean "unpaired". */
-function stubLarkState(apps: { appId: string; ownerOpenId?: string }[]): Promise<void> {
+function stubLarkState(apps: LiveApp[]): Promise<void> {
   Reflect.set(window, 'api', {
     runtime: {
       call: async (args: { method: string; params?: unknown }) => {
@@ -29,7 +36,8 @@ function stubLarkState(apps: { appId: string; ownerOpenId?: string }[]): Promise
                   appId: app.appId,
                   region: 'lark',
                   botId: 'bot-scout',
-                  wsState: 'connected',
+                  wsState: app.wsState ?? 'connected',
+                  ...(app.wsFailureReason ? { wsFailureReason: app.wsFailureReason } : {}),
                   ...(app.ownerOpenId ? { ownerOpenId: app.ownerOpenId } : {})
                 }))
               }
@@ -52,7 +60,12 @@ const APP_A: BotLarkApp = {
 }
 const APP_B: BotLarkApp = { ...APP_A, appId: 'cli_b1b2c3d4e5f60002', botName: 'Scout Two' }
 
-const bot = (options: { apps: BotLarkApp[]; preferred?: string }): Bot => ({
+const bot = (options: {
+  apps: BotLarkApp[]
+  preferred?: string
+  notify?: Bot['preferredNotify']
+  telegram?: boolean
+}): Bot => ({
   id: 'bot-scout',
   name: 'Scout',
   hostId: 'local',
@@ -67,7 +80,11 @@ const bot = (options: { apps: BotLarkApp[]; preferred?: string }): Bot => ({
   linear: null,
   github: null,
   larkApps: options.apps,
+  ...(options.telegram
+    ? { telegramBots: [{ telegramBotId: '7000000001', botUsername: 'scout_bot' }] }
+    : {}),
   ...(options.preferred ? { preferredLarkAppId: options.preferred } : {}),
+  ...(options.notify ? { preferredNotify: options.notify } : {}),
   chatSessionId: null,
   createdAt: 1,
   updatedAt: 1
@@ -93,6 +110,7 @@ function renderFields(which: Bot, resultsTo: AutomationBotTarget['resultsTo'] = 
   return {
     trigger: screen.getByRole('combobox', { name: 'Send results to' }),
     hint: () => screen.queryByTestId('feishu-app-hint'),
+    notifyHint: () => screen.queryByTestId('preferred-notify-hint'),
     changes
   }
 }
@@ -177,5 +195,50 @@ describe('Send results to, when the Feishu DM needs an app', () => {
     await stubLarkState([])
     const { hint } = renderFields(bot({ apps: [APP_A] }))
     expect(hint()?.textContent).toBe('Sends through Work Helper · f60001.')
+  })
+})
+
+describe('Send results to, when they go to the preferred notification connector', () => {
+  it('names the target the send would use, and where to change it', async () => {
+    await stubLarkState([{ appId: APP_A.appId, ownerOpenId: APP_A.ownerOpenId }])
+    const { trigger, notifyHint } = renderFields(
+      bot({ apps: [APP_A], notify: { connector: 'lark', appId: APP_A.appId } }),
+      'preferred'
+    )
+    await waitFor(() =>
+      expect(notifyHint()?.textContent).toBe(
+        'Sends to Work Helper on Feishu / Lark. Change it for Scout in Settings, Bots, Connectors.'
+      )
+    )
+    expect(trigger.textContent).toContain('Preferred notification connector · Work Helper')
+  })
+
+  it('does not offer it as a new destination when the bot has no preferred connector', () => {
+    const { trigger, notifyHint } = renderFields(bot({ apps: [APP_A] }), 'chat')
+    openMenu(trigger)
+    const option = screen.getByRole('option', { name: /none chosen/ })
+    expect(option.getAttribute('aria-disabled')).toBe('true')
+    expect(notifyHint()).toBeNull()
+  })
+
+  it('says the target’s credentials were rejected instead of promising a send', async () => {
+    await stubLarkState([
+      {
+        appId: APP_A.appId,
+        ownerOpenId: APP_A.ownerOpenId,
+        wsState: 'failed',
+        wsFailureReason: 'auth_error'
+      }
+    ])
+    const { trigger, notifyHint } = renderFields(
+      bot({ apps: [APP_A], notify: { connector: 'lark', appId: APP_A.appId } }),
+      'preferred'
+    )
+    await waitFor(() =>
+      expect(notifyHint()?.textContent).toBe(
+        'That target is disconnected: its service rejected the saved credentials, so this would send nothing. Reconnect it, then try again.'
+      )
+    )
+    expect(trigger.textContent).toContain('credentials rejected')
   })
 })

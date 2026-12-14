@@ -18,6 +18,8 @@ type Hosts = {
   telegram?: Record<string, string | undefined>
   larkOn?: boolean
   telegramOn?: boolean
+  /** The host says the app's service rejects its credentials. */
+  usable?: boolean
 }
 
 function ownerContext(bot: Bot, hosts: Hosts = {}): { ctx: RpcContext; saved: () => Bot } {
@@ -39,6 +41,10 @@ function ownerContext(bot: Bot, hosts: Hosts = {}): { ctx: RpcContext; saved: ()
           ? null
           : {
               isEnabled: () => true,
+              wsManager: {
+                getConnectionState: () => (hosts.usable === false ? 'failed' : 'connected'),
+                getFailureReason: () => (hosts.usable === false ? 'auth_error' : undefined)
+              },
               credentialStore: {
                 getApp: async (appId: string) =>
                   appId in larkOwners ? { appId, ownerOpenId: larkOwners[appId] } : null
@@ -116,6 +122,22 @@ describe('choosing a bot’s preferred notification connector through bots.updat
     await updateBot({ botId: 'bot-scout', updates: { preferredLarkAppId: null } }, ctx)
     expect(saved().preferredNotify).toBeUndefined()
     expect(saved().preferredLarkAppId).toBeUndefined()
+  })
+
+  it('does not revive a cleared target when a Feishu app is chosen afterwards', async () => {
+    const { ctx, saved } = ownerContext(bound())
+    await updateBot(
+      { botId: 'bot-scout', updates: { preferredNotify: { connector: 'lark', appId: APP_A } } },
+      ctx
+    )
+    // None turns the notification target off; the app choice stays, as it still serves Feishu results.
+    await updateBot({ botId: 'bot-scout', updates: { preferredNotify: null } }, ctx)
+    expect(saved().preferredNotify).toBeUndefined()
+    expect(saved().preferredLarkAppId).toBe(APP_A)
+    // Picking another app on the app card must not turn notifications back on by itself.
+    await updateBot({ botId: 'bot-scout', updates: { preferredLarkAppId: APP_B } }, ctx)
+    expect(saved().preferredNotify).toBeUndefined()
+    expect(saved().preferredLarkAppId).toBe(APP_B)
   })
 
   it('clears the target with null', async () => {
@@ -198,12 +220,62 @@ describe('choosing a bot’s preferred notification connector through bots.updat
       makeTestBot({
         id: 'bot-scout',
         name: 'Scout',
-        larkApps: [{ appId: APP_A, region: 'lark' }],
+        larkApps: [
+          { appId: APP_A, region: 'lark' },
+          { appId: APP_B, region: 'lark' }
+        ],
         preferredLarkAppId: APP_A
       })
     )
     await updateBot({ botId: 'bot-scout', updates: { paused: true } }, ctx)
     expect(saved().preferredNotify).toBeUndefined()
     expect(saved().preferredLarkAppId).toBe(APP_A)
+    // Nor does changing the app on that older record: no ordinary save may turn it on.
+    await updateBot({ botId: 'bot-scout', updates: { preferredLarkAppId: APP_B } }, ctx)
+    expect(saved().preferredNotify).toBeUndefined()
+  })
+
+  it('keeps a Telegram target when the Feishu app choice changes', async () => {
+    const { ctx, saved } = ownerContext(
+      makeTestBot({
+        id: 'bot-scout',
+        name: 'Scout',
+        larkApps: [
+          { appId: APP_A, region: 'lark' },
+          { appId: APP_B, region: 'lark' }
+        ],
+        preferredLarkAppId: APP_A,
+        telegramBots: [{ telegramBotId: TG, botUsername: 'scout_bot' }],
+        preferredNotify: { connector: 'telegram', telegramBotId: TG }
+      })
+    )
+    await updateBot({ botId: 'bot-scout', updates: { preferredLarkAppId: APP_B } }, ctx)
+    expect(saved().preferredNotify).toEqual({ connector: 'telegram', telegramBotId: TG })
+    expect(saved().preferredLarkAppId).toBe(APP_B)
+  })
+
+  it('refuses to save a target whose service rejected its credentials', async () => {
+    const rejected = ownerContext(bound(), { usable: false })
+    await expect(
+      updateBot(
+        { botId: 'bot-scout', updates: { preferredNotify: { connector: 'lark', appId: APP_A } } },
+        rejected.ctx
+      )
+    ).rejects.toThrow(/isn’t accepting its saved credentials/)
+    expect(rejected.saved().preferredNotify).toBeUndefined()
+    // A saved target that later stops working stays as it is: the setting shows the reason instead
+    // of moving the choice somewhere else.
+    const kept = ownerContext(
+      makeTestBot({
+        id: 'bot-scout',
+        name: 'Scout',
+        larkApps: [{ appId: APP_A, region: 'lark' }],
+        preferredLarkAppId: APP_A,
+        preferredNotify: { connector: 'lark', appId: APP_A }
+      }),
+      { usable: false }
+    )
+    await updateBot({ botId: 'bot-scout', updates: { paused: true } }, kept.ctx)
+    expect(kept.saved().preferredNotify).toEqual({ connector: 'lark', appId: APP_A })
   })
 })

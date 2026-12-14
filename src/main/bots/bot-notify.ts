@@ -183,6 +183,11 @@ export async function preferredNotifySaveRefusal(
   if (!(await deps.paired(target).catch(() => false))) {
     return `${botNotifyConnectorName(target.connector)} has no paired owner yet. Message it from the owner’s account, send the pairing code it gives, then choose it.`
   }
+  // A target its service has just rejected refuses every send: the setting, the save and the sender
+  // judge the same facts, so an older client or a direct call cannot save one that can never post.
+  if (deps.usable && !(await deps.usable(target).catch(() => true))) {
+    return `${botNotifyConnectorName(target.connector)} isn’t accepting its saved credentials right now, so it can’t be the notification target. Reconnect it, then choose it.`
+  }
   return null
 }
 

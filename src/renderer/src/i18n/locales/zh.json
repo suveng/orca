@@ -29985,7 +29985,9 @@
       "resultsToPreferredChoose": "{{bot}} 还没有首选通知连接器，这样不会发送任何内容。请在“设置 - 机器人 - 连接器”中选择一个。",
       "resultsToPreferredUnpaired": "该目标还没有配对的主人，这样不会发送任何内容。请先用主人账号完成配对。",
       "resultsToPreferredGone": "首选通知目标已不再连接，这样不会发送任何内容。请在“设置 - 机器人 - 连接器”为 {{bot}} 另选一个。",
-      "resultsToPreferredLabel": "首选通知连接器"
+      "resultsToPreferredLabel": "首选通知连接器",
+      "resultsToPreferredDisconnected": "首选通知连接器（凭据被拒）",
+      "resultsToPreferredRejected": "该目标已断开：服务拒绝了保存的凭据，这样不会发送任何内容。请先重新连接。"
     },
     "botEvents": {
       "label": "事件",
@@ -34449,7 +34451,7 @@
     },
     "preferredNotify": {
       "title": "首选通知连接器",
-      "help": "主人没有指定连接器、却要 {{name}} 主动告知（例如“把结果发给我”）时，消息发到这里。直接提问仍从被提问的会话回复。",
+      "help": "主人没有指定连接器、却要 {{name}} 主动告知（例如“把结果发给我”）时，消息发到这里。直接提问仍从被提问的会话回复；关掉这一项不会影响飞书 / Lark 应用继续接收定时结果。",
       "none": "不设置：没人指定渠道的主动消息不发送",
       "effective": "已首选且正在生效：没人指定渠道的主动消息发到这里。",
       "notPaired": "还没有配对的主人，暂不能投递。请用主人账号给它发消息并发送配对码。",
