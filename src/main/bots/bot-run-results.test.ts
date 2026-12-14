@@ -147,3 +147,59 @@ describe('a run whose result goes to the bot’s preferred notification connecto
     expect(notes).toEqual([{ noteId: 'result-not-posted:run-1', text: completion.error ?? '' }])
   })
 })
+
+describe('a long result goes to the connector whole', () => {
+  const TAIL = 'END-OF-REPORT'
+  const long = (bytes: number): string =>
+    `Nightly report\n${'line of the nightly report\n'.repeat(Math.ceil(bytes / 26))}${TAIL}`
+
+  it('hands an explicit Feishu result to the Feishu layer uncut', async () => {
+    const delivered: string[] = []
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the deps this branch reads.
+    const deps = {
+      postToFeishuOwner: async (_bot: unknown, text: string) => {
+        delivered.push(text)
+        return { ok: true }
+      }
+    } as unknown as BotRunDeliveryDependencies
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: deliverBotRunResult reads only these fields.
+    const result = {
+      automation: { id: 'auto-1', name: 'Nightly check', dtstart: 1 },
+      run: { id: 'run-1', trigger: 'scheduled' },
+      bot: { id: 'bot-scout', name: 'Scout', agent: 'claude' },
+      target: { runsIn: 'new', resultsTo: 'feishu', letBotReact: false },
+      sessionId: 'chat-elsewhere',
+      ended: { outcome: 'success', message: long(30 * 1024) }
+    } as BotRunResult
+    const completion = await deliverBotRunResult(deps, result)
+    expect(completion.error).toBeUndefined()
+    expect(delivered).toHaveLength(1)
+    expect(delivered[0]).toBe(long(30 * 1024))
+    expect(delivered[0]).not.toContain('cut short here')
+  })
+
+  it('hands a preferred-notification result to the notch connector uncut, as bot notify does', async () => {
+    const delivered: string[] = []
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the deps this branch reads.
+    const deps = {
+      postPreferredNotify: async (_bot: unknown, text: string) => {
+        delivered.push(text)
+        return { ok: true, connector: 'lark', appId: 'cli_b', label: 'Scout Two' }
+      }
+    } as unknown as BotRunDeliveryDependencies
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: deliverBotRunResult reads only these fields.
+    const result = {
+      automation: { id: 'auto-1', name: 'Nightly check', dtstart: 1 },
+      run: { id: 'run-1', trigger: 'scheduled' },
+      bot: { id: 'bot-scout', name: 'Scout', agent: 'claude' },
+      target: { runsIn: 'new', resultsTo: 'preferred', letBotReact: false },
+      sessionId: 'chat-elsewhere',
+      ended: { outcome: 'success', message: long(30 * 1024) }
+    } as BotRunResult
+    const completion = await deliverBotRunResult(deps, result)
+    expect(completion.error).toBeUndefined()
+    expect(delivered).toHaveLength(1)
+    expect(delivered[0]).toBe(long(30 * 1024))
+    expect(delivered[0]).not.toContain('cut short here')
+  })
+})

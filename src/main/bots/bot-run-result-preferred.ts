@@ -3,8 +3,6 @@
 // stays silent for such a run (external-conversation-turn-ends), so it lands in one chat, once.
 import type { Bot } from '../../shared/bot-types'
 import { botNotifyResultLine, type BotNotifyResult } from '../../shared/bots/bot-preferred-notify'
-import { CONNECTOR_CLIENT_LIMITS } from '../../shared/connectors/connector-cloud-contract'
-import { capAnswer } from '../connector-cloud/connector-snapshot'
 
 const COPY = {
   failed: "The result couldn't be sent to the bot's preferred notification connector."
@@ -26,8 +24,13 @@ export async function deliverPreferredNotifyResult(
   deps: PreferredNotifyDelivery & PreferredNotifyNotes,
   input: { bot: Bot; sessionId: string; runId: string; message: string }
 ): Promise<string | undefined> {
-  const text = capAnswer(input.message, CONNECTOR_CLIENT_LIMITS.maxLastAssistantMessageBytes)
-  const posted = await deps.postPreferredNotify(input.bot, text, `run-result:${input.runId}`)
+  // The whole answer, as `orca bot notify` and a Feishu result send it: the connector makes its own
+  // card, summary card plus file, or chunks. Cutting it here would lose the end of a long report.
+  const posted = await deps.postPreferredNotify(
+    input.bot,
+    input.message,
+    `run-result:${input.runId}`
+  )
   if (posted.ok) {
     return undefined
   }

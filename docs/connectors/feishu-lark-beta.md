@@ -99,7 +99,10 @@ results"), reachable as `orca bot notify` and as an automation's `--results-to p
 Feishu / Lark app there is the same setting as **Make preferred** on that app's card — one choice,
 not two — so what it names is also what `orca feishu post` and `--results-to feishu` use. An
 automation run whose results go there delivers them only there: its own Feishu turn is not mirrored,
-so the same result never arrives in a second app's DM.
+so the same result never arrives in a second app's DM, and that run's end does not consume a reply
+that conversation is still waiting on. A long result goes the same way `orca feishu post` and
+`orca bot notify` send one: one card, or a summary card plus `reply.md` past the card limit, never
+cut short to fit.
 
 A post starts the Feishu / Lark connector if it is not up yet, the same way its other commands do;
 if it cannot start (for example the saved credentials cannot be read), nothing is sent and the error
