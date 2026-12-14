@@ -70,6 +70,10 @@ export function formatAutomationResultsTo(
     const closed = inChat ? closedChatText(inChat, thisChat, true, home) : ''
     return `results to: your Feishu DM${closed}`
   }
+  if (resultsTo === 'preferred') {
+    const closed = inChat ? closedChatText(inChat, thisChat, true, home) : ''
+    return `results to: the bot's preferred notification connector${closed} (nothing when it has none, or the target it names is gone, unpaired or off)`
+  }
   if (!inChat) {
     return `results to: ${home}`
   }

@@ -87,3 +87,63 @@ describe('a run whose result goes to the owner’s Feishu DM', () => {
     expect(posted).toBe(1)
   })
 })
+
+describe('a run whose result goes to the bot’s preferred notification connector', () => {
+  const result = (sessionId: string): BotRunResult =>
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: deliverBotRunResult reads only these fields.
+    ({
+      automation: { id: 'auto-1', name: 'Nightly check', dtstart: 1 },
+      run: { id: 'run-1', trigger: 'scheduled' },
+      bot: { id: 'bot-scout', name: 'Scout', agent: 'claude' },
+      target: { runsIn: 'chat', resultsTo: 'preferred', letBotReact: false },
+      sessionId,
+      ended: { outcome: 'success', message: 'All green.' }
+    }) as BotRunResult
+
+  it('posts once through the preferred target, even when the run happened in an owner DM', async () => {
+    const posted: { text: string; uuid: string }[] = []
+    let feishuPosts = 0
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the deps this branch reads.
+    const deps = {
+      // The mirror answered that DM already for the Feishu path; this path owns the delivery itself.
+      runsInOwnerDm: () => true,
+      postToFeishuOwner: async () => {
+        feishuPosts += 1
+        return { ok: true }
+      },
+      postPreferredNotify: async (_bot: unknown, text: string, uuid: string) => {
+        posted.push({ text, uuid })
+        return { ok: true as const, connector: 'lark' as const, appId: 'cli_b', label: 'Scout' }
+      }
+    } as unknown as BotRunDeliveryDependencies
+
+    const completion = await deliverBotRunResult(deps, result('chat-owner-dm'))
+    expect(completion.error).toBeUndefined()
+    expect(posted).toEqual([{ text: 'All green.', uuid: 'run-result:run-1' }])
+    expect(feishuPosts).toBe(0)
+  })
+
+  it('sends nothing when the target is unusable, keeping the run’s result and noting why', async () => {
+    const notes: { noteId: string; text: string }[] = []
+    let posted = 0
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the deps this branch reads.
+    const deps = {
+      postPreferredNotify: async () => {
+        posted += 1
+        return { ok: false as const, refusal: 'target_gone' as const, connector: 'lark' }
+      },
+      noteToRun: async (_sessionId: string, noteId: string, text: string) => {
+        notes.push({ noteId, text })
+      }
+    } as unknown as BotRunDeliveryDependencies
+
+    const completion = await deliverBotRunResult(deps, result('chat-elsewhere'))
+    expect(posted).toBe(1)
+    expect(completion).toMatchObject({
+      status: 'completed',
+      outputSnapshot: { content: 'All green.' }
+    })
+    expect(completion.error).toContain('no longer connected')
+    expect(notes).toEqual([{ noteId: 'result-not-posted:run-1', text: completion.error ?? '' }])
+  })
+})

@@ -134,6 +134,11 @@ function parseResultsTo(raw: string | undefined): AutomationBotResultsTo | undef
   if (raw === 'feishu' || raw === 'feishu:owner') {
     return 'feishu'
   }
+  // `preferred` is the bot's own preferred notification connector, an app or account paired with
+  // its owner; it is refused at send time when the bot has none or it stopped being usable.
+  if (raw === 'preferred') {
+    return 'preferred'
+  }
   const [kind, ...rest] = raw.split(':')
   const place = rest.join(':').trim()
   // An id or key in its one spelling; the host looks a #name, link or ref up.
@@ -145,7 +150,7 @@ function parseResultsTo(raw: string | undefined): AutomationBotResultsTo | undef
   }
   throw new RuntimeClientError(
     'invalid_argument',
-    '--results-to must be chat, thread, none, channel:<channel>, linear:<issue> or feishu'
+    '--results-to must be chat, thread, none, channel:<channel>, linear:<issue>, feishu or preferred'
   )
 }
 

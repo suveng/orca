@@ -43,6 +43,10 @@ export type AutomationRunMessage = {
   wait?: WaitEnding
   /** A wait its chat's thread made: the run's answer goes to that thread (chat.toConversation). */
   toConversation?: true
+  /** The run's result goes to the bot's preferred notification connector, whose send path owns it:
+   *  the turn's own mirror stays silent, so one result never lands in two chats. Host-written;
+   *  older hosts drop it and keep mirroring. */
+  notify?: 'preferred'
   event?: AutomationRunMessageEvent
   /** UTF-16 length of the saved prompt at the head of the sent text. */
   instructionsLength: number
@@ -127,6 +131,7 @@ export const AutomationRunMessageSchema = lazyZodSchema(() =>
     scheduledFor: finite.optional(),
     wait: WaitEndingSchema.optional(),
     toConversation: z.literal(true).optional(),
+    notify: z.literal('preferred').optional(),
     event: EventSchema.optional(),
     instructionsLength: z.number().int().nonnegative(),
     home: z.string().min(1).max(128).optional(),

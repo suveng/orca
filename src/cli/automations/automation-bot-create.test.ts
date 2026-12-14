@@ -49,7 +49,7 @@ describe('getBotTargetFlags', () => {
         { dtstart: 0 }
       )
     ).rejects.toThrow(
-      '--results-to must be chat, thread, none, channel:<channel>, linear:<issue> or feishu'
+      '--results-to must be chat, thread, none, channel:<channel>, linear:<issue>, feishu or preferred'
     )
 
     expect(call).not.toHaveBeenCalled()

@@ -189,6 +189,7 @@ export const storedAutomationRun = lazyZodSchema(() =>
     scheduledFor: z.number().optional(),
     wait: storedWaitEnded.ending.optional(),
     toConversation: z.literal(true).optional(),
+    notify: z.literal('preferred').optional(),
     event: z
       .object({
         source: z.string(),

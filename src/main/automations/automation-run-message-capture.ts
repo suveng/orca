@@ -73,6 +73,7 @@ export function captureAutomationRunMessage(
     ...(run.trigger === 'scheduled' ? { scheduledFor: run.scheduledFor } : {}),
     ...(wait ? { wait } : {}),
     ...(automation.bot?.chat?.toConversation ? { toConversation: true as const } : {}),
+    ...(automation.bot?.resultsTo === 'preferred' ? { notify: 'preferred' as const } : {}),
     ...(run.event ? { event: runEvent(run.event, run, asker) } : {}),
     ...(feishuResult ? { resultTarget: { kind: 'feishu-owner-dm' as const } } : {}),
     instructionsLength: automation.prompt.length

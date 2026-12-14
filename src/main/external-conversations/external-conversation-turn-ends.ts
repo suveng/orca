@@ -70,6 +70,15 @@ export function endAdoptedTurn(
   })
 }
 
+/** Whether this turn is an automation run whose result the preferred-notification path delivers. */
+function runNotifiesPreferred(read: EndedChatTurn): boolean {
+  const body = read.opener?.body
+  if (body?.kind !== 'message' || body.origin !== 'automation-run') {
+    return false
+  }
+  return readAutomationRunMessage(body.automationRun)?.notify === 'preferred'
+}
+
 /** Its reply posts after the owner's words: held while their post failed, until Retry or Dismiss,
  *  across a restart too. A quiet result still ends the turn, with no words. */
 export function endMirroredTurn(
@@ -86,6 +95,22 @@ export function endMirroredTurn(
       return
     }
     const message = turnReply(link, read)
+    // An automation run whose result goes to the bot's preferred notification connector delivers it
+    // there and nowhere else, so its own turn is not mirrored: the same result never reaches a second
+    // chat, whichever connector that is. Read from the run's recorded facts, never its text.
+    if (runNotifiesPreferred(read)) {
+      end.emit({
+        ...end.ended,
+        ...end.turnFor(read),
+        origin: 'local',
+        ...(read.lastAssistantMessage ? { lastAssistantMessage: read.lastAssistantMessage } : {}),
+        ...(end.news.outcome === 'failure'
+          ? { failure: connectorFailure(read.failure, end.agent) }
+          : {})
+      })
+      end.leave.settle('held')
+      return
+    }
     // A run that explicitly chose Feishu posts its result itself: this end is not mirrored.
     mirrored.release({
       ...end.ended,

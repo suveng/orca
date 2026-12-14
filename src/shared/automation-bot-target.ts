@@ -16,6 +16,9 @@ export type AutomationBotResultsTo =
   | ({ linearIssue: string } & ResultPlace)
   /** The bot's paired owner's Feishu / Lark DM; nothing leaves from an unpaired app. */
   | 'feishu'
+  /** The bot's one preferred notification connector (an app or account paired with its owner); with
+   *  none, a removed or unpaired target, nothing is sent rather than another connector being tried. */
+  | 'preferred'
   | 'none'
   | 'thread'
 

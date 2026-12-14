@@ -24,7 +24,14 @@ export function withBotResultsPlace(resultsTo: PostedResultsTo, place: string): 
   return 'channel' in resultsTo ? { channel: place } : { linearIssue: place }
 }
 
-export type BotResultsToChoice = 'chat' | 'thread' | 'channel' | 'linear' | 'feishu' | 'none'
+export type BotResultsToChoice =
+  | 'chat'
+  | 'thread'
+  | 'channel'
+  | 'linear'
+  | 'feishu'
+  | 'preferred'
+  | 'none'
 
 export function botResultsToChoice(resultsTo: AutomationBotResultsTo): BotResultsToChoice {
   if (typeof resultsTo !== 'object') {
@@ -42,6 +49,7 @@ export function botResultsToOf(choice: BotResultsToChoice): AutomationBotResults
     case 'chat':
     case 'thread':
     case 'feishu':
+    case 'preferred':
     case 'none':
       return choice
   }

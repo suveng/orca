@@ -32,37 +32,33 @@ import { runtimeBotRunNotStarted, showBotRunNotStarted } from './bot-run-not-sta
 import { quietBotResultText } from '../../shared/bot-quiet-result'
 import { structuredAgentSessionRefusalLine } from '../../shared/agent-session/requests/structured-agent-session-turn-failure'
 import { tuiAgentDisplayName } from '../../shared/agent-launch/catalog/tui-agent-display-names'
-import { ANSWERED_TOGETHER_NOTICE } from '../../shared/automations/history/automation-run-answered-together'
 import * as resultNote from './bot-run-result-note'
+import { COPY } from './bot-run-results-copy'
 import { runSender } from './bot-run-result-sender'
 import {
   deliverFeishuResult,
   runtimeFeishuResult,
   type FeishuResultDelivery
 } from './bot-run-result-feishu'
+import {
+  deliverPreferredNotifyResult,
+  type PreferredNotifyDelivery
+} from './bot-run-result-preferred'
+import { postToPreferredNotify, runtimeBotNotify } from './bot-notify'
 import type { BotHomeOf } from '../../shared/bots/bot-home-of'
 import { automationHome } from './bot-conversation-acts-for'
 import { writeStructuredAgentSessionOrcaNote } from '../native-chat/agent-session-wire/structured-agent-session-orca-note'
 import { resultPlaceValue } from '../automations/bot-automation-place-refs'
-import {
-  botTurnStartFailureFlags,
-  watchBotTurnEnds,
-  type BotRunUnavailable,
-  type BotTurnEnd
-} from './bot-run-turn-watch'
+import { botTurnStartFailureFlags, watchBotTurnEnds, type BotTurnEnd } from './bot-run-turn-watch'
 import { orcaSignInServer } from './orca-sign-in-server'
-import {
-  hostNotSignedIn,
-  orcaCloudNeedsSignIn,
-  serverSignInSteps,
-  type OrcaSignInServer
-} from '../../shared/bots/host-orca-sign-in'
+import { orcaCloudNeedsSignIn, type OrcaSignInServer } from '../../shared/bots/host-orca-sign-in'
 
 export type BotRunCompletion = Awaited<NonNullable<AutomationLaunch['completion']>>
 
 export type BotRunDeliveryDependencies = BotOwnerNoticeDeps &
   resultNote.BotRunNoteDependencies &
-  FeishuResultDelivery & {
+  FeishuResultDelivery &
+  PreferredNotifyDelivery & {
     sendToChat(bot: Bot, home: BotHomeOf, text: string, from: AgentMessageSource): Promise<unknown>
     /** Null when Orca Cloud is not connected. */
     postAsBot(
@@ -104,33 +100,6 @@ export type BotRunResult = {
   /** The run recorded an explicit Feishu result target when it started: the result path is then the
    *  only delivery for that turn, and its DM mirror leaves the turn alone. */
   feishuResultTarget?: true
-}
-
-const COPY = {
-  failed: (outcome: string) => `The bot's turn ended without finishing (${outcome}).`,
-  chatResult: (automation: string, message: string) => `Result of "${automation}":\n\n${message}`,
-  cloudOff: "Orca Cloud isn't connected, so the result wasn't posted.",
-  signedOut: (place: string, server: OrcaSignInServer, botName: string) => {
-    const steps = serverSignInSteps(server, botName, 'owner')
-    return steps
-      ? `Not posted to ${place}. ${hostNotSignedIn(server)}. ${steps}`
-      : `Not posted to ${place}: this computer isn't signed in to Orca Cloud.`
-  },
-  postFailed: "The result couldn't be posted.",
-  chatFailed: "The result couldn't be sent to the bot's Chat.",
-  notInThread:
-    "Orca Cloud didn't link this event to a thread, so the result stayed in this run's conversation.",
-  backgroundTimedOut:
-    'Background work did not finish within 30 minutes, so this run finished with its latest update.',
-  unavailable: {
-    removed:
-      "This run's message was removed from the Chat before it was sent, so no result was sent.",
-    edited: "This run's message was edited in the Chat before it was sent, so no result was sent.",
-    shared: ANSWERED_TOGETHER_NOTICE,
-    unattributed:
-      "Orca couldn't tell which reply in the Chat was this run's, so no result was sent.",
-    unread: "Orca couldn't read how this run's turn ended, so no result was sent."
-  } satisfies Record<BotRunUnavailable, string>
 }
 
 /** Delivers a finished run's result and says how the run ended. */
@@ -199,6 +168,18 @@ export async function deliverBotRunResult(
     (resultsTo === 'chat' && target.runsIn === 'chat')
   ) {
     return completed
+  }
+  // The bot's own preferred notification target: one connector and one app or account, resolved and
+  // proven again at this moment. Its turn is not mirrored (the run says so on its message), so this
+  // is the only post: a missing, removed or unpaired target sends nothing instead of a fallback.
+  if (resultsTo === 'preferred') {
+    const error = await deliverPreferredNotifyResult(deps, {
+      bot,
+      sessionId: result.sessionId,
+      runId: result.run.id,
+      message
+    })
+    return error ? { ...completed, error } : completed
   }
   // A proactive DM to the bot's paired owner: the host proves the destination, or says why not.
   if (resultsTo === 'feishu') {
@@ -317,6 +298,10 @@ export function runtimeBotRunResults(runtime: OrcaRuntimeService): BotRunResults
               { kind: 'status', text }
             ),
           replyInThread: resultNote.runtimeReplyInThread(runtime),
+          postPreferredNotify: (bot, text, uuid) =>
+            postToPreferredNotify(runtimeBotNotify(runtime), { botId: bot.id, text, uuid }, () =>
+              runtime.bots.list()
+            ),
           runsInOwnerDm: (sessionId, bot) =>
             runtime.larkHost?.ownerDmSession(sessionId, { botId: bot.id }) ?? false,
           ...runtimeFeishuResult(runtime),
