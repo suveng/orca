@@ -78,7 +78,7 @@ function mergePairedOwner(
     ownerOpenId: current.ownerOpenId,
     ownerName: current.ownerName,
     tenantName: input.tenantName ?? current.tenantName,
-    ownerChatId: input.ownerChatId ?? current.ownerChatId
+    ownerChatId: current.ownerChatId ?? input.ownerChatId
   }
 }
 
