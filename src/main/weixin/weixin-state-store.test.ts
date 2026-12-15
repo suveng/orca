@@ -2,7 +2,11 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { WEIXIN_SEEN_MESSAGE_TTL_MS, WeixinStateStore } from './weixin-state-store'
+import {
+  WEIXIN_MIRROR_CLAIM_TTL_MS,
+  WEIXIN_SEEN_MESSAGE_TTL_MS,
+  WeixinStateStore
+} from './weixin-state-store'
 
 describe('WeixinStateStore', () => {
   const dirs: string[] = []
@@ -154,6 +158,48 @@ describe('WeixinStateStore', () => {
     await s.dropBindingsForAccount('ilink-1')
     expect(s.getReplyBinding('ilink-1', 'm:3')).toBeNull()
     expect(s.getCursor('ilink-1')).toBe('')
+  })
+
+  it('finds the newest context of one conversation and never another’s', async () => {
+    const { store: s } = store({ persistDebounceMs: 0 })
+    await s.load()
+    const binding = (
+      messageKey: string,
+      boundAt: number,
+      externalId = 'weixin:ilink-1:wxid_owner'
+    ) => ({
+      externalId,
+      messageKey,
+      userId: 'wxid_owner',
+      contextToken: `ctx-${messageKey}`,
+      boundAt,
+      messageId: Number(messageKey.slice(2))
+    })
+    expect(s.latestReplyBinding('ilink-1', 'weixin:ilink-1:wxid_owner')).toBeNull()
+    await s.bindReply('ilink-1', binding('m:1', 100))
+    await s.bindReply('ilink-1', binding('m:2', 200))
+    // Two messages of one poll share a clock: the higher message id is the later one.
+    await s.bindReply('ilink-1', binding('m:3', 200))
+    await s.bindReply('ilink-1', binding('m:9', 900, 'weixin:ilink-1:wxid_other'))
+    expect(s.latestReplyBinding('ilink-1', 'weixin:ilink-1:wxid_owner')?.messageKey).toBe('m:3')
+    expect(s.latestReplyBinding('ilink-1', 'weixin:ilink-1:wxid_other')?.messageKey).toBe('m:9')
+  })
+
+  it('claims a mirrored turn once, across a restart too, and ages claims out', async () => {
+    const first = store({ persistDebounceMs: 0 })
+    await first.store.load()
+    const now = 1_700_000_000_000
+    expect(await first.store.claimMirror('ilink-1', 'turn-1', now)).toBe(true)
+    expect(await first.store.claimMirror('ilink-1', 'turn-1', now)).toBe(false)
+    await first.store.flush()
+
+    const second = new WeixinStateStore(first.path, { persistDebounceMs: 0 })
+    await second.load()
+    // A restarted host reads the claim back, so a replayed end posts nothing.
+    expect(await second.claimMirror('ilink-1', 'turn-1', now + 1_000)).toBe(false)
+    expect(
+      await second.claimMirror('ilink-1', 'turn-1', now + WEIXIN_MIRROR_CLAIM_TTL_MS + 1)
+    ).toBe(true)
   })
 
   it('keeps an unreadable state file instead of overwriting it', async () => {

@@ -62,7 +62,7 @@ export type DrainWeixinOutboxParams = {
   now?: () => number
 }
 
-function chunkText(text: string): string[] {
+export function weixinTextChunks(text: string): string[] {
   const chunks: string[] = []
   let rest = text
   while (rest.length > 0) {
@@ -205,7 +205,7 @@ export class WeixinReplyDrain {
     const text = fill ? weixinAnswerText(fill, this.params.getBot()?.name ?? 'Orca') : null
     if (text) {
       try {
-        for (const chunk of chunkText(text)) {
+        for (const chunk of weixinTextChunks(text)) {
           await this.params.client.sendTextMessage({
             toUserId: binding.userId,
             contextToken: binding.contextToken,

@@ -1,6 +1,6 @@
 # Personal Weixin Connector
 
-Connect an Orca bot to one personal Weixin account so you can ask it questions from a normal WeChat one-to-one chat. This connector is **reply-only**: Orca answers messages you send it, in the chat you sent them from. It never starts a chat, never posts to a group, and never sends files.
+Connect an Orca bot to one personal Weixin account so you can ask it questions from a normal WeChat one-to-one chat. This connector is **reply-only**: Orca answers in the one-to-one chat that is linked to the bot's chat, and a turn that chat didn't ask for (a worker reporting back, words typed in Orca) is mirrored into it too. It never starts a chat, never posts to a group, and never sends files.
 
 Orca talks to Tencent's own iLink bot API over outbound HTTPS from the computer (or paired `orca serve` host) hosting the bot. Nothing goes through Orca Cloud.
 
@@ -52,11 +52,21 @@ An answer is only sent when the store still holds that exact message's context a
 
 Partial-success caveat: a long answer is split into a few text messages, and if a later part fails on the network the whole answer stays owed, so the already-sent parts are sent again on the retry. Orca does not switch the retry to another context or conversation.
 
-No proactive sends: Orca has no way to start a Weixin chat, so automations cannot post there either. That is a product decision for this version, not a claim about what the platform allows.
+### Turns nobody asked for
+
+A turn in the linked chat that no WeChat message started still answers in that same chat when the chat's conversation is this WeChat DM: a background worker reporting back and waking the chat, or words typed in Orca. Its reply is posted into the DM with the **newest valid context** this account still holds for that conversation (same account, same confirmed owner, same sign-in, under 24 hours old), split at the same text size as any other answer.
+
+- This only mirrors into a conversation that already exists. Nothing here starts a chat, and nothing is posted to a group or to anyone who is not the confirmed owner.
+- The chat is one chat whichever DM wrote to it last: if you have since written from Feishu/Lark, the link names that DM and the unasked turn is Feishu's business, not WeChat's. Orca never posts the same turn to both.
+- A turn WeChat did ask for is never mirrored: it goes through the reply outbox described above, so an answer is posted once, not twice.
+- With no context left for that conversation, or one older than 24 hours, nothing is sent; the card shows `reply_context_missing` / `reply_context_stale`, exactly as for an ordinary answer. A reply that failed on the network is not retried: the mirror has no durable retry queue, so a WeChat answer that never arrived is lost rather than risking a second copy.
+- Each unasked turn is posted at most once. The claim is kept on disk for two days (and the send id is derived from the turn), so a repeated turn-end event or a restarted host does not post it again.
+
+Automations still cannot post on their own: an automation that runs _in that conversation_ answers in it like any other turn, but nothing can start a WeChat chat.
 
 ## Not in This Version
 
-Multiple accounts per bot, media, group mentions, proactive sends and typing indicators are not implemented. Only the official hosts are accepted: an API base or redirect host that is not `https://ilinkai.weixin.qq.com` (or another `*.weixin.qq.com` / `*.wx.qq.com` host) is refused before a request is made. A redirect host is followed for sign-in status polls only; the bind QR itself is always fetched from `https://ilinkai.weixin.qq.com`, and a status poll is bounded at 35 seconds, as the published client does.
+Multiple accounts per bot, media, group mentions, starting a chat (proactive sends) and typing indicators are not implemented. Only the official hosts are accepted: an API base or redirect host that is not `https://ilinkai.weixin.qq.com` (or another `*.weixin.qq.com` / `*.wx.qq.com` host) is refused before a request is made. A redirect host is followed for sign-in status polls only; the bind QR itself is always fetched from `https://ilinkai.weixin.qq.com`, and a status poll is bounded at 35 seconds, as the published client does.
 
 Messages refused before any work starts are counted under their reason: `group_message`, `from_bot`, `not_owner`, `no_owner`, `no_text`, `no_context`, `no_message_id` and `duplicate`.
 

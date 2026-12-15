@@ -7,6 +7,7 @@ import type { ExternalConversationLinkStore } from './external-conversation-link
 import type { ConversationPlaceNamer } from './external-conversation-place'
 import type { SlackMirror } from './slack-mirror'
 import type { LarkMirror } from '../lark/lark-mirror'
+import type { WeixinMirror } from '../weixin/weixin-mirror'
 // What the conversation seam reaches on the host it runs for, and the host's clock.
 import type { ConversationBots } from './external-conversation-bots'
 import type { AskerImages } from './connector-asker-images'
@@ -61,6 +62,8 @@ export type ExternalConversationSeamDeps = {
   slackMirror?: () => SlackMirror | null
   /** The Feishu/Lark owner DM's mirror: a turn the DM didn't ask for posts its reply too. */
   larkMirror?: () => LarkMirror | null
+  /** The WeChat owner DM's mirror: a turn the bound DM didn't ask for posts its reply too. */
+  weixinMirror?: () => WeixinMirror | null
   /** A watch began, after its snapshot: turn ends held while none watched (the Slack mirror's
    *  among them) are told now. */
   watched?: () => void

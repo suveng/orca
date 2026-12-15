@@ -14,6 +14,8 @@ import {
   type WeixinRoutedMessage
 } from './weixin-addressing'
 import type { WeixinProtocolClient } from './weixin-protocol-client'
+import type { WeixinAccountCredential } from './weixin-credential-store'
+import { deliverWeixinMirrorTurn } from './weixin-mirror'
 import { WeixinReplyDrain, weixinReplyAccount, type WeixinReplyProblem } from './weixin-reply-drain'
 import type { WeixinStateStore } from './weixin-state-store'
 
@@ -22,6 +24,8 @@ export type WeixinBridgeDeps = {
   host: () => ExternalConversationHost
   stateStore: WeixinStateStore
   getClient: (ilinkBotId: string) => WeixinProtocolClient | null
+  /** The account's credential: its confirmed owner is the one a mirrored turn may post to. */
+  getAccount: (ilinkBotId: string) => WeixinAccountCredential | null
   listAccountIds: () => string[]
   getBotForAccount: (ilinkBotId: string) => Bot | null
   replyJournal?: () => ConnectorReplyJournal | null
@@ -132,8 +136,25 @@ export class WeixinBridge {
     if (!target) {
       return
     }
-    if (event.kind === 'turn-ended') {
-      await this.drainReplies(target.ilinkBotId)
+    if (event.kind !== 'turn-ended') {
+      return
     }
+    // A turn its conversation didn't ask for is posted by the mirror, not by any owed outbox row.
+    if (event.mirror !== undefined) {
+      await deliverWeixinMirrorTurn(
+        {
+          stateStore: this.deps.stateStore,
+          seam: this.deps.seam,
+          getAccount: this.deps.getAccount,
+          getClient: this.deps.getClient,
+          onProblem: (ilinkBotId, problem) => this.deps.onReplyProblem?.(ilinkBotId, problem),
+          onDelivered: (ilinkBotId) => this.deps.onReplyDelivered?.(ilinkBotId),
+          ...(this.deps.now ? { now: this.deps.now } : {})
+        },
+        event
+      )
+      return
+    }
+    await this.drainReplies(target.ilinkBotId)
   }
 }

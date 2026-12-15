@@ -91,6 +91,7 @@ export class WeixinHostService {
       host: deps.host,
       stateStore: this.stateStore,
       getClient: (id) => this.clients.get(id) ?? null,
+      getAccount: (id) => this.accounts.get(id) ?? null,
       listAccountIds: () => [...this.clients.keys()],
       getBotForAccount: (id) => {
         const credential = this.accounts.get(id)

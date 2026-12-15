@@ -174,6 +174,7 @@ export class ExternalConversationSeam {
       mirrorTurn: (sessionId, heard) =>
         this.deps.slackMirror?.()?.turnEnded(sessionId) ??
         this.deps.larkMirror?.()?.turnEnded(sessionId, heard) ??
+        this.deps.weixinMirror?.()?.turnEnded(sessionId, heard) ??
         null,
       replyFill: () => this.deps.replyFill?.() ?? null,
       ...chatPromptFacts(host.chat),

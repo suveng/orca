@@ -16,6 +16,8 @@ import {
 } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { SlackMirror } from './slack-mirror'
 import { LarkMirror } from '../lark/lark-mirror'
+import { WeixinMirror } from '../weixin/weixin-mirror'
+import type { ConversationTurnEnd } from './slack-mirror-held'
 import { connectorTurnImages } from './connector-turn-images'
 import type { SlackMirrorCloud } from './slack-mirror-cloud'
 import { DeliveryReceipts, type DeliveryReceiptDb } from './external-conversation-delivery-receipts'
@@ -98,6 +100,7 @@ export function installExternalConversations(
   let seam: ExternalConversationSeam | null = null
   let mirror: SlackMirror | null = null
   let larkMirror: LarkMirror | null = null
+  let weixinMirror: WeixinMirror | null = null
   const linked = () => runtime.onConversationLinked?.()
   const current = (): ExternalConversationSeam => {
     if (seam) {
@@ -140,6 +143,7 @@ export function installExternalConversations(
     seam = new ExternalConversationSeam({
       slackMirror: () => mirror,
       larkMirror: () => larkMirror,
+      weixinMirror: () => weixinMirror,
       watched: () => {
         mirror?.flushHeld()
         restartCuts.flush()
@@ -188,10 +192,9 @@ export function installExternalConversations(
           ?.has(CONNECTOR_CLOUD_PROMPTS_AUDIENCE_FEATURE) === true
     })
     mirror = made(seam.signal)
-    larkMirror = new LarkMirror({
-      store,
-      emitTurnEnd: (event) => seam?.tellTurnEnd(event) ?? false
-    })
+    const emitTurnEnd = (event: ConversationTurnEnd) => seam?.tellTurnEnd(event) ?? false
+    larkMirror = new LarkMirror({ store, emitTurnEnd })
+    weixinMirror = new WeixinMirror({ store, emitTurnEnd })
     replyOutbox = connectorReplyOutbox(store, runtime, seam.signal)
     endRestartCutTurns(
       store,

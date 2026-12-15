@@ -5,6 +5,9 @@ import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 /** A claimed inbound message is remembered this long, so a replayed poll neither wakes nor replies twice. */
 export const WEIXIN_SEEN_MESSAGE_TTL_MS = 24 * 60 * 60 * 1000
 export const MAX_SEEN_MESSAGES = 2_000
+/** A mirrored turn's reply is claimed this long, outliving the 24h context it can post with. */
+export const WEIXIN_MIRROR_CLAIM_TTL_MS = 2 * 24 * 60 * 60 * 1000
+export const MAX_MIRROR_CLAIMS = 200
 
 const ReplyBindingSchema = lazyZodSchema(() =>
   z.object({
@@ -27,7 +30,9 @@ const AccountStateSchema = lazyZodSchema(() =>
     pendingOwner: z
       .object({ userId: z.string().min(1), at: z.number(), name: z.string().optional() })
       .optional(),
-    sessionPausedUntil: z.number().optional()
+    sessionPausedUntil: z.number().optional(),
+    /** Mirrored turns already released, so a replayed end or a restarted host posts it once. */
+    mirrorClaims: z.record(z.string(), z.number()).optional()
   })
 )
 
@@ -73,12 +78,14 @@ export type WeixinAccountState = {
   bindings: Record<string, WeixinReplyBinding>
   pendingOwner?: WeixinPendingOwner
   sessionPausedUntil?: number
+  /** Mirrored turns already released; absent on a file an older build wrote. */
+  mirrorClaims?: Record<string, number>
 }
 
 export type WeixinPersistedState = { version: 2; accounts: Record<string, WeixinAccountState> }
 
 export function emptyWeixinAccountState(): WeixinAccountState {
-  return { cursor: '', seenMessageIds: {}, bindings: {} }
+  return { cursor: '', seenMessageIds: {}, bindings: {}, mirrorClaims: {} }
 }
 
 /** A v1 file is migrated, not thrown away: an unaddressable binding is dropped, claims are kept. */
@@ -106,6 +113,19 @@ export function migrateWeixinStateV1(parsedJson: unknown): WeixinPersistedState 
     }
   }
   return { version: 2, accounts: migrated }
+}
+
+/** The claims worth keeping: one per mirrored turn within the claim's window, oldest dropped first. */
+export function pruneMirrorClaims(
+  claims: Record<string, number>,
+  now: number
+): Record<string, number> {
+  const fresh = Object.entries(claims).filter(([, at]) => now - at < WEIXIN_MIRROR_CLAIM_TTL_MS)
+  if (fresh.length <= MAX_MIRROR_CLAIMS) {
+    return Object.fromEntries(fresh)
+  }
+  fresh.sort((a, b) => b[1] - a[1])
+  return Object.fromEntries(fresh.slice(0, MAX_MIRROR_CLAIMS))
 }
 
 export function pruneSeenMessages(

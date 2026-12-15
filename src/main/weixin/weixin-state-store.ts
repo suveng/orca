@@ -6,6 +6,7 @@ import { connectorStateFolder } from '../bots/profile-state-root'
 import {
   emptyWeixinAccountState,
   migrateWeixinStateV1,
+  pruneMirrorClaims,
   pruneSeenMessages,
   WeixinPersistedStateSchema,
   type WeixinAccountState,
@@ -15,6 +16,7 @@ import {
 } from './weixin-state-codec'
 
 export {
+  WEIXIN_MIRROR_CLAIM_TTL_MS,
   WEIXIN_SEEN_MESSAGE_TTL_MS,
   type WeixinAccountState,
   type WeixinPendingOwner,
@@ -178,6 +180,39 @@ export class WeixinStateStore {
   /** The context of that exact message; never the conversation's newest one. */
   getReplyBinding(ilinkBotId: string, messageKey: string): WeixinReplyBinding | null {
     return this.state.accounts[ilinkBotId]?.bindings[messageKey] ?? null
+  }
+
+  /** The newest context this account still holds for one conversation: where an unasked turn replies.
+   *  Newest by when it was bound, then by message id, so two messages of one poll have one answer. */
+  latestReplyBinding(ilinkBotId: string, externalId: string): WeixinReplyBinding | null {
+    let latest: WeixinReplyBinding | null = null
+    for (const binding of Object.values(this.state.accounts[ilinkBotId]?.bindings ?? {})) {
+      if (binding.externalId !== externalId) {
+        continue
+      }
+      if (
+        !latest ||
+        binding.boundAt > latest.boundAt ||
+        (binding.boundAt === latest.boundAt && binding.messageId > latest.messageId)
+      ) {
+        latest = binding
+      }
+    }
+    return latest
+  }
+
+  /** True the first time this mirrored turn is released; a replayed end or a restarted host posts
+   *  nothing. Claimed before the send, so an unknown outcome is never posted twice. */
+  async claimMirror(ilinkBotId: string, key: string, now = Date.now()): Promise<boolean> {
+    await this.load()
+    const account = this.ensureAccount(ilinkBotId)
+    account.mirrorClaims = pruneMirrorClaims(account.mirrorClaims ?? {}, now)
+    if (key in account.mirrorClaims) {
+      return false
+    }
+    account.mirrorClaims[key] = now
+    this.schedulePersist()
+    return true
   }
 
   /** Retires one message's context, leaving the same conversation's other messages untouched. */
