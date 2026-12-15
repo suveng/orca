@@ -75,8 +75,10 @@ export class LarkHostService {
       outboxRetryBaseMs: deps.outboxRetryBaseMs
     })
     this.router = new LarkRouter({
+      ensureChat: () => this.deps.host().chat?.ensure(),
       stateStore: this.stateStore,
       getApp: (appId) => this.appsCache.get(appId) ?? null,
+      getClient: (appId) => this.clients.get(appId) ?? null,
       getBot: (botId) => this.deps.getBots().find((b) => b.id === botId) ?? null,
       onAuthorizedMessage: (routed) => {
         void recheckLarkApproval(this, routed.app, {
@@ -195,6 +197,7 @@ export class LarkHostService {
     }
     const { appId, appSecret, region } = credential
     this.clearRetryTimer(appId)
+    this.router.cancelInbound(appId)
     this.appsCache.set(appId, credential)
     if (!credential.ownerOpenId) {
       this.router.ensurePairingCode(appId)
@@ -311,6 +314,9 @@ export class LarkHostService {
     this.connectAttempts.clear()
     this.wsManager.disconnectAll()
     this.bridge.stopWatching()
+    for (const appId of this.appsCache.keys()) {
+      this.router.clearAppMemory(appId)
+    }
     this.appsCache.clear()
     this.clients.clear()
   }

@@ -48,13 +48,14 @@ export async function deletePendingStatusCard(
 export async function activateTurnStatusCard(params: {
   turns: Map<string, ActiveLarkTurnUi[]>
   turn: ActiveLarkTurnUi
+  signal?: AbortSignal
   externalId: string
   stateStore: LarkStateStore
   client: LarkRestClient
   replyInThreadDisabled: Set<string>
 }): Promise<void> {
   const { turns, turn, externalId, stateStore, client, replyInThreadDisabled } = params
-  if (!turn.statusMessageId) {
+  if (!turn.statusMessageId && !params.signal?.aborted) {
     const card = buildStatusCard({
       statusText: 'Thinking…',
       botName: turn.botName,
@@ -66,6 +67,22 @@ export async function activateTurnStatusCard(params: {
         () => null
       )
     )?.messageId
+  }
+  if (params.signal?.aborted) {
+    const cardId = turn.statusMessageId
+    turn.statusMessageId = undefined
+    if (cardId) {
+      // Registered first so a transient DELETE failure leaves the card to the orphan sweep.
+      stateStore.upsertPendingStatusCard({
+        appId: turn.appId,
+        externalId,
+        messageId: cardId,
+        deliveryIds: turn.deliveryIds,
+        createdAt: turn.startedAt
+      })
+      await deletePendingStatusCard(client, stateStore, turn.appId, cardId)
+    }
+    return
   }
   // Recall earlier live status cards only when a replacement card was posted, keeping per-turn FIFO slots.
   const queue = turns.get(externalId) ?? []

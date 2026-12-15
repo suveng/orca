@@ -1,89 +1,18 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { makeTestBot } from '../bots/bot.test-fixture'
-import type { LarkAppCredential } from './lark-credential-store'
-import {
-  DEFAULT_PAIRING_CODE_TTL_MS,
-  larkConversationExternalId,
-  LarkRouter,
-  type LarkRoutedMessage
-} from './lark-router'
+import { DEFAULT_PAIRING_CODE_TTL_MS, larkConversationExternalId, LarkRouter } from './lark-router'
 import { LarkStateStore } from './lark-state-store'
+import { APP_A, APP_B, createLarkRouterHarness, makeApp } from './__tests__/lark-router-harness'
 
-const APP_A = 'cli_a1b2c3d4e5f60001'
-const APP_B = 'cli_a1b2c3d4e5f60002'
+const harness = createLarkRouterHarness()
+const { setup } = harness
 
-function makeApp(overrides: Partial<LarkAppCredential>): LarkAppCredential {
-  return {
-    appId: APP_A,
-    appSecret: 'sec_test',
-    region: 'feishu',
-    botId: 'bot-scout',
-    ownerOpenId: 'ou_owner_ada',
-    botOpenId: 'ou_bot_scout',
-    botName: 'Scout',
-    updatedAt: '2026-01-01T00:00:00.000Z',
-    ...overrides
-  }
-}
+afterEach(() => {
+  vi.restoreAllMocks()
+  harness.closeAll()
+})
 
 describe('LarkRouter', () => {
-  const stores: LarkStateStore[] = []
-
-  afterEach(() => {
-    for (const store of stores.splice(0)) {
-      store.close()
-    }
-  })
-
-  function setup(
-    apps: LarkAppCredential[],
-    botOverrides?: {
-      members?: { id: string; name: string; source: 'lark'; workspaceId?: string }[]
-    }
-  ) {
-    const stateStore = new LarkStateStore(':memory:')
-    stores.push(stateStore)
-    const bot = makeTestBot({
-      id: 'bot-scout',
-      name: 'Scout',
-      members: botOverrides?.members ?? [
-        { id: 'ou_member_sam', name: 'Sam', source: 'lark', workspaceId: APP_A }
-      ]
-    })
-    const routed: LarkRoutedMessage[] = []
-    const notices: { appId: string; sender: string; text: string; kind?: string }[] = []
-    const paired: { appId: string; ownerOpenId: string }[] = []
-    const stops: { appId: string; externalId: string }[] = []
-    let nowMs = 1_700_000_000_000
-
-    const router = new LarkRouter({
-      stateStore,
-      getApp: (id) => apps.find((a) => a.appId === id) ?? null,
-      getBot: (id) => (id === bot.id ? bot : null),
-      onAuthorizedMessage: async (msg) => void routed.push(msg),
-      sendNotice: async (app, ev, text, kind) =>
-        void notices.push({ appId: app.appId, sender: ev.senderOpenId, text, kind }),
-      onOwnerPaired: async (app, ownerOpenId) =>
-        void paired.push({ appId: app.appId, ownerOpenId }),
-      onStopRequested: async (appId, externalId) => {
-        stops.push({ appId, externalId })
-        return true
-      },
-      now: () => nowMs
-    })
-    return {
-      router,
-      stateStore,
-      routed,
-      notices,
-      paired,
-      stops,
-      advanceMs: (ms: number) => {
-        nowMs += ms
-      }
-    }
-  }
-
   it('scopes invited members strictly to their workspaceId appId (app-A member rejected on app-B)', async () => {
     const { router, routed, notices } = setup([
       makeApp({ appId: APP_A, botOpenId: 'ou_bot_a' }),
@@ -117,41 +46,6 @@ describe('LarkRouter', () => {
     expect(routed[0]?.app.appId).toBe(APP_A)
     expect(notices).toHaveLength(1)
     expect(notices[0]).toMatchObject({ appId: APP_B, sender: 'ou_member_sam' })
-  })
-
-  it('tells authorized DM senders that attachment-only messages are unreadable without dispatching a turn', async () => {
-    const { router, routed, notices } = setup([makeApp({ appId: APP_A })])
-    const imageDm = (messageId: string, senderOpenId: string) => ({
-      appId: APP_A,
-      messageId,
-      chatId: `oc_dm_${senderOpenId}`,
-      chatType: 'p2p',
-      msgType: 'image',
-      content: JSON.stringify({ image_key: 'img_v2_fixture' }),
-      senderOpenId,
-      senderType: 'user',
-      mentions: []
-    })
-
-    await router.handleMessage(imageDm('om_img_1', 'ou_member_sam'))
-    await router.handleMessage(imageDm('om_img_2', 'ou_member_sam'))
-    await router.handleMessage(imageDm('om_img_3', 'ou_stranger'))
-
-    expect(routed).toHaveLength(0)
-    expect(notices).toEqual([
-      {
-        appId: APP_A,
-        sender: 'ou_member_sam',
-        text: "Attachments can't be read here. Paste the text instead.",
-        kind: 'unsupported'
-      },
-      {
-        appId: APP_A,
-        sender: 'ou_stranger',
-        text: 'Only the owner or invited people can ask Scout.',
-        kind: 'unauthorized'
-      }
-    ])
   })
 
   it('ignores unmentioned top-level group messages even from the owner', async () => {
@@ -357,6 +251,7 @@ describe('LarkRouter', () => {
     let clock = 1_700_000_000_000
     const expiring = new LarkRouter({
       stateStore: new LarkStateStore(':memory:'),
+      getClient: () => null,
       getApp: () => makeApp({ appId: APP_A, ownerOpenId: undefined }),
       getBot: () => makeTestBot({ id: 'bot-scout', name: 'Scout' }),
       onAuthorizedMessage: async () => undefined,

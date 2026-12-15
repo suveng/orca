@@ -113,6 +113,16 @@ proactive post goes by the owner's `open_id` (the same DM thread, with no behavi
 id Lark returns is kept for that owner afterwards. The owner's reply continues the same Orca chat when
 that DM already has one. There is no settings switch to add or turn on.
 
+### Receiving attachments
+
+- As the owner or an invited member, send an image, file, voice message or video in a DM or an existing bot thread. Try a rich post with a caption and images. The bot receives the text and saved file paths together. Supported images (JPEG, PNG, GIF and WebP) also go into the turn, subject to the agent's image limits.
+- In the main DM, reply directly to a file you sent earlier in that chat. Orca keeps your question if the lookup fails. If a quoted file is unavailable or came from a bot, send it again yourself. If you reply to plain text with just a bot mention, Orca asks for a question at most once an hour per sender and chat.
+- In a DM thread, attach the file to your message. Feishu can mark every follow-up as a reply to the thread starter. Orca skips the starter's attachments when it detects this, even if you meant to quote them.
+- At group level, reply directly to a file from the owner or an invited member and mention the bot. An unmentioned top-level file alone starts no turn. In an existing bot thread, attach files to the current message.
+- Orca looks up only the direct parent in the same chat. It labels quoted attachments for the agent and leaves out the quoted text. Attachments on the new message come first and share the four-attachment limit with quoted files.
+- Orca saves files in the chat attachment store on the connector host, including on a paired server. Each file can be up to 20 MiB. Images over 10 MiB are passed by path. Try a sticker or an oversized file and check for a skip notice. A failed download leaves the rest of the post intact.
+- Both setup methods request [message resource access](https://open.feishu.cn/document/server-docs/im-v1/message/get-2) (`im:message:readonly`) and [group message lookup](https://open.feishu.cn/document/server-docs/im-v1/message/get) (`im:message.group_msg`). If an older app lacks access or approval is pending, check its published permissions. Restricted messages may still block downloads.
+
 ### Exporting Redacted Diagnostics
 
 Open the connector's **⋯** menu and choose **Export diagnostics** to copy a redacted JSON bundle to your clipboard. The bundle includes **only**:
@@ -166,6 +176,16 @@ Secrets (`App Secret`, tokens), message contents, usernames, and chat/org names 
 **明确选飞书的结果只投递一次。** 把结果发到飞书的自动化只通过那一个应用投递，这段运行自己的飞书私信回合不再镜像，因此不会再从这段对话绑定的另一个应用发一遍。如果这个唯一应用发不出去（多应用但没设首选、首选被移除、主人还没配对），就什么都不发——也不会用另一个应用的私信兜底——并在这次运行里说明原因。较长的结果在发送前不会被截短：私信会收到摘要卡片和完整的 `reply.md`。
 
 发送时会按需启动飞书 / Lark 连接器（与其它命令一致）；启动失败（例如保存的凭据无法读取）时什么都不发并说明原因，之后再次发送会重试。目的地只可能是应用凭据上记录的主人身份（与私聊回复用的是同一个主人校验）：同事的私聊和群聊一律拒绝，拒绝原因会写进这次运行并记日志，默认不会发出任何消息。如果应用是在此功能之前完成绑定的，第一条主动消息会用主人的 `open_id` 发到同一个私聊（行为不变）；之后会记住 Lark 返回的会话 id。主人直接回复这条消息时，会继续同一个 Orca 对话（该私聊已经绑定时）。没有需要新增或打开的设置开关。
+
+### 接收附件
+
+- 主人或受邀成员可以在私聊或已有的机器人话题里发送图片、文件、语音和视频。试发带文字和图片的富文本，确认机器人同时收到正文和附件路径。JPEG、PNG、GIF 和 WebP 图片会在代理允许的大小和数量范围内随本轮发送。
+- 在私聊主界面直接回复自己在该聊天里发过的文件。回查失败时仍会保留当前问题。如果引用的附件不可用或文件由机器人发出，请自行重新发送文件。如果回复纯文字消息时只 @ 机器人，Orca 会提示你补充问题，同一聊天内对同一人每小时最多提示一次。
+- 在私聊话题里，请把文件附在当前消息中。飞书可能把每条跟帖都标成对话题首条消息的回复。Orca 识别出这种情况后会跳过首条消息的附件，即使你确实想引用它。
+- 在群聊顶层直接回复主人或受邀成员发的文件并 @ 机器人。单独在群里发文件不会触发机器人。在已有的机器人话题里，请把附件放在当前消息中。
+- Orca 仅回查同一聊天中直接回复的那条消息，会向智能体标明引用附件的来源，不转发被引用的正文。优先处理当前消息的附件，连同引用附件每次最多接收 4 个。
+- 文件保存在运行连接器的主机（含配对服务器）的聊天附件目录。每个文件上限 20 MiB。超过 10 MiB 的图片只提供路径。可用贴纸或超限文件验证跳过提示。部分附件下载失败时，仍会保留其余内容。
+- 两种设置方式均已申请[下载消息资源](https://open.feishu.cn/document/server-docs/im-v1/message/get-2)所需的 `im:message:readonly` 和[回查群消息](https://open.feishu.cn/document/server-docs/im-v1/message/get)所需的 `im:message.group_msg`。旧应用缺权限或群消息权限仍在审批时，请检查已发布版本的权限。保密消息仍可能禁止下载。
 
 ### 反馈问题与导出脱敏诊断信息
 

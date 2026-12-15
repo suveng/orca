@@ -1,5 +1,7 @@
 // HTTP Open API routes for FakeLarkServer (auth, bot info, messages, reactions, files, chats).
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import { handleFakeLarkMessageRoutes } from './fake-lark-messages'
+import { readFakeRecord, sendJson, str } from './fake-lark-json'
 
 export type FakeLarkAppConfig = {
   appId: string
@@ -9,6 +11,9 @@ export type FakeLarkAppConfig = {
   activateStatus?: number
   groupMsgMissing?: boolean
   replyInThreadUnsupported?: boolean
+  resources?: Map<string, Buffer>
+  resourceReads?: string[]
+  messages?: Record<string, unknown>
   recalledMessageIds?: string[]
   /** Chat ids the bot cannot post to, and the Lark code each answers (230034 invalid receive_id,
    *  230002 bot not in the chat, 230001 generic parameter error, …). */
@@ -69,23 +74,7 @@ export type FakeLarkHttpState = {
   endpointCalls: { appId: string; locale?: string }[]
 }
 
-function sendJson(res: ServerResponse, status: number, payload: unknown): void {
-  res.writeHead(status, { 'Content-Type': 'application/json' })
-  res.end(JSON.stringify(payload))
-}
-
-export function readFakeRecord(raw: string): Record<string, unknown> {
-  try {
-    const parsed: unknown = JSON.parse(raw)
-    if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrowed to plain object.
-      return parsed as Record<string, unknown>
-    }
-  } catch {}
-  return {}
-}
-
-const str = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined)
+export { readFakeRecord } from './fake-lark-json'
 
 export function handleFakeLarkHttp(
   state: FakeLarkHttpState,
@@ -254,15 +243,7 @@ export function handleFakeLarkHttp(
     sendJson(res, 200, { code: 0, data: { reaction_id: `rx_${state.reactions.length}` } })
     return
   }
-  const msgMatch = /^\/open-apis\/im\/v1\/messages\/([^/]+)$/.exec(path)
-  if (msgMatch && (req.method === 'PATCH' || req.method === 'DELETE')) {
-    const data = req.method === 'PATCH' ? readFakeRecord(body) : {}
-    state.ops.push({
-      kind: req.method === 'PATCH' ? 'patch' : 'delete',
-      messageId: msgMatch[1]!,
-      ...(req.method === 'PATCH' ? { content: str(data.content) } : {})
-    })
-    sendJson(res, 200, { code: 0 })
+  if (handleFakeLarkMessageRoutes(app, state, req, path, body, res)) {
     return
   }
   if (path === '/open-apis/im/v1/files' && req.method === 'POST') {

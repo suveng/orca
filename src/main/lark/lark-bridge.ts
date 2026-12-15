@@ -13,7 +13,8 @@ import {
   openLarkGroupThread,
   type ActiveLarkTurnUi
 } from './lark-bridge-delivery'
-import { patchResolvedLarkPromptCard, postLarkPromptCard } from './lark-prompt-delivery'
+import { answerLarkPrompt, cancelLarkConversation } from './lark-bridge-actions'
+import { postLarkPromptCard } from './lark-prompt-delivery'
 import { buildStatusCard } from './lark-cards'
 import { larkConversationExternalId, parseLarkConversationExternalId } from './lark-message-text'
 import { LarkReplyDrainer, larkReplyAccount } from './lark-reply-drainer'
@@ -118,18 +119,20 @@ export class LarkBridge {
   }
 
   /** The message is already marked seen, so a redelivery is ignored: a failure is said, not silent. */
-  dispatchInbound(routed: LarkRoutedMessage): Promise<void> {
+  dispatchInbound(routed: LarkRoutedMessage): Promise<void | 'refused'> {
     return this.dispatch(routed).catch((error: unknown) => {
-      void notifyLarkDispatchFailed(this.deps.getClient(routed.app.appId), routed.event.messageId)
+      if (!routed.signal?.aborted) {
+        void notifyLarkDispatchFailed(this.deps.getClient(routed.app.appId), routed.event.messageId)
+      }
       throw error
     })
   }
 
-  private async dispatch(routed: LarkRoutedMessage): Promise<void> {
+  private async dispatch(routed: LarkRoutedMessage): Promise<void | 'refused'> {
     const seam = this.deps.seam()
     const client = this.deps.getClient(routed.app.appId)
     if (!seam || !client) {
-      return
+      return 'refused'
     }
     this.startWatching()
     void client.addReaction(routed.event.messageId, ACK_REACTION_EMOJI).catch(() => undefined)
@@ -141,17 +144,15 @@ export class LarkBridge {
       containerId = routed.existingThreadId
       replyToMessageId = routed.existingRootMessageId ?? routed.event.messageId
     } else if (routed.isGroup) {
-      const opened = await openLarkGroupThread(client, routed, this.replyInThreadDisabled)
+      const opened = await openLarkGroupThread(
+        client,
+        routed,
+        this.replyInThreadDisabled,
+        this.deps.stateStore,
+        this.now
+      )
       containerId = opened.threadId
       statusMessageId = opened.statusMessageId
-      this.deps.stateStore.upsertThread({
-        appId: routed.app.appId,
-        threadId: opened.threadId,
-        rootMessageId: routed.event.messageId,
-        chatId: routed.event.chatId,
-        botId: routed.bot.id,
-        now: this.now()
-      })
     }
 
     const externalId = larkConversationExternalId(routed.app.appId, containerId)
@@ -167,14 +168,21 @@ export class LarkBridge {
       lastPatchedAt: now,
       startedAt: now
     }
+    const release = (merge: boolean) =>
+      releaseTurnSlot(this.turns, client, externalId, turn, merge, this.deps.stateStore)
     await activateTurnStatusCard({
       turns: this.turns,
       turn,
       externalId,
       stateStore: this.deps.stateStore,
       client,
+      signal: routed.signal,
       replyInThreadDisabled: this.replyInThreadDisabled
     })
+    if (routed.signal?.aborted) {
+      await release(false)
+      return 'refused'
+    }
 
     const asker = buildConnectorAsker(routed)
     const reply = { account: larkReplyAccount(routed.app.appId) }
@@ -195,65 +203,21 @@ export class LarkBridge {
     try {
       delivery = await sendPromise
     } catch (error) {
-      await releaseTurnSlot(this.turns, client, externalId, turn, false, this.deps.stateStore)
+      await release(false)
       throw error
     }
     if (delivery.outcome !== 'accepted' || delivery.inTurn) {
-      await releaseTurnSlot(
-        this.turns,
-        client,
-        externalId,
-        turn,
-        delivery.outcome === 'accepted',
-        this.deps.stateStore
-      )
+      await release(delivery.outcome === 'accepted')
     }
+    return delivery.outcome === 'refused' ? 'refused' : undefined
   }
 
-  async answerPrompt(
-    prompt: LarkPendingPrompt,
-    optionId: string,
-    actorOpenId: string
-  ): Promise<boolean> {
-    const seam = this.deps.seam()
-    const delivery = seam
-      ? await seam.answer(
-          this.deps.host(),
-          { source: 'lark', externalId: prompt.externalId },
-          prompt.promptId,
-          optionId
-        )
-      : null
-    if (delivery?.outcome !== 'accepted') {
-      return false
-    }
-    void patchResolvedLarkPromptCard(
-      this.deps.getClient(prompt.appId),
-      prompt,
-      optionId,
-      actorOpenId,
-      this.deps.resolveActorName
-    )
-    return true
+  answerPrompt(prompt: LarkPendingPrompt, optionId: string, actorOpenId: string): Promise<boolean> {
+    return answerLarkPrompt(this.deps, prompt, optionId, actorOpenId)
   }
 
-  async cancelConversation(appId: string, externalId: string): Promise<boolean> {
-    const seam = this.deps.seam()
-    const parsed = parseLarkConversationExternalId(externalId)
-    if (!seam || !parsed || parsed.appId !== appId) {
-      return false
-    }
-    // Resolve a provisional rootMessageId card click to its canonical threadId conversation.
-    const thread = this.deps.stateStore.findThread(appId, { rootMessageId: parsed.containerId })
-    const canonicalExternalId = thread
-      ? larkConversationExternalId(appId, thread.threadId)
-      : externalId
-    const delivery = await seam.cancel(
-      this.deps.host(),
-      { source: 'lark', externalId: canonicalExternalId },
-      `stop_${appId}_${this.now()}`
-    )
-    return delivery.outcome === 'accepted'
+  cancelConversation(appId: string, externalId: string): Promise<boolean> {
+    return cancelLarkConversation(this.deps, this.now, appId, externalId)
   }
 
   private async handleSeamEvent(event: ConversationSnapshot | ConversationEvent): Promise<void> {
