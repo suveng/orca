@@ -28,7 +28,7 @@ Retiring contexts never opens a new Orca chat: the next message from the same pe
 - **State on the card**: listening, reconnecting, paused by Weixin (with the time it resumes), signed out, or reply paused, with the reason.
 - **Retry**: restarts listening without rescanning, from the same message cursor. It is not offered while Weixin has paused the account: that pause is honoured, and a Retry request during it is refused rather than used to skip the wait.
 - **Scan again**: a new sign-in QR, e.g. after Weixin rejected the old sign-in.
-- **Disconnect**: stops listening on this computer, removes the stored sign-in, deletes the message cursor, the seen-message claims and every reply context for that account, and marks its still-owed answers handled so no record dangles.
+- **Disconnect**: stops listening on this computer, removes the stored sign-in, deletes the message cursor, the seen-message claims, every reply context for that account and the record of which unasked turns were already posted, and marks its still-owed answers handled so no record dangles.
 - **Export diagnostics**: states, transitions, sanitized API errors and ignore counts for that account only. Never the token, the QR content, the account id, the host name or message text.
 
 ## Message Cursor and Restarts
@@ -39,7 +39,7 @@ The protocol's `ret: -14` answer pauses the account for an hour; Orca records th
 
 ## Replies
 
-Each answer is posted with the `context_token` of the message it answers, kept per inbound message rather than per conversation. If you send A and then B, A's answer takes A's own token even when B has already arrived or finished first; the conversation's newest token is never borrowed. When one answer covers several queued messages, it takes the token of the batch's earliest message, so a merged answer still targets a message in that batch (and falls back to the earliest still-valid message of that batch, see below).
+Each answer is posted with the `context_token` of the message it answers, kept per inbound message rather than per conversation. If you send A and then B, A's answer takes A's own token even when B has already arrived or finished first; an answer never borrows the conversation's newest token. (A turn nobody asked for is not an answer to a message, and does use the chat's newest still-valid context — see _Turns nobody asked for_.) When one answer covers several queued messages, it takes the token of the batch's earliest message, so a merged answer still targets a message in that batch (and falls back to the earliest still-valid message of that batch, see below).
 
 An answer is only sent when the store still holds that exact message's context and it belongs to the same account and person:
 
@@ -59,8 +59,9 @@ A turn in the linked chat that no WeChat message started still answers in that s
 - This only mirrors into a conversation that already exists. Nothing here starts a chat, and nothing is posted to a group or to anyone who is not the confirmed owner.
 - The chat is one chat whichever DM wrote to it last: if you have since written from Feishu/Lark, the link names that DM and the unasked turn is Feishu's business, not WeChat's. Orca never posts the same turn to both.
 - A turn WeChat did ask for is never mirrored: it goes through the reply outbox described above, so an answer is posted once, not twice.
-- With no context left for that conversation, or one older than 24 hours, nothing is sent; the card shows `reply_context_missing` / `reply_context_stale`, exactly as for an ordinary answer. A reply that failed on the network is not retried: the mirror has no durable retry queue, so a WeChat answer that never arrived is lost rather than risking a second copy.
-- Each unasked turn is posted at most once. The claim is kept on disk for two days (and the send id is derived from the turn), so a repeated turn-end event or a restarted host does not post it again.
+- With no context left for that conversation, or one older than 24 hours, nothing is sent; the card shows `reply_context_missing` / `reply_context_stale`, exactly as for an ordinary answer.
+- A long reply is split at the same text size as any other answer, and a later part that fails on the network leaves it **truncated** in the DM: the mirror has no durable retry queue (unlike an owed outbox answer), and it keeps the turn's claim rather than risk a second copy.
+- Each unasked turn is posted at most once. The claim is kept on disk for two days and the send id is derived from the turn, so a repeated turn-end event, or a restarted host replaying the same turn, does not post it again. A turn that began before the watch has no turn start to name it, so its end's clock stands in: that same end still dedupes after a restart, but two ends of such a turn at different clocks could post twice.
 
 Automations still cannot post on their own: an automation that runs _in that conversation_ answers in it like any other turn, but nothing can start a WeChat chat.
 
