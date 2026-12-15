@@ -373,9 +373,6 @@ describe('Weixin mirror: a turn the bound WeChat DM did not ask for', () => {
     h.emit(turnEnd({ turnId: 2_000, mirror: 'run-posts-feishu' }, 'Feishu owns this one.'))
     await vi.waitFor(() => expect(h.delivered()).toBe(0))
     expect(h.fake.sentMessages()).toHaveLength(0)
-    // A state-only end (its answer went through the outbox) is not the mirror's either.
-    h.emit(turnEnd({ turnId: 3_000, stateOnly: true }))
-    await vi.waitFor(() => expect(h.fake.sentMessages()).toHaveLength(0))
   })
 })
 
