@@ -1,48 +1,24 @@
 import { randomUUID } from 'node:crypto'
 import { basename } from 'node:path'
 import { PrioritySemaphore } from '../../shared/concurrency/priority-semaphore'
-import { BoundedMap } from '../../shared/collections/bounded-map'
 import { FetchResponseBodyTooLargeError } from '../../shared/network/fetch-response-body'
 import {
-  askerImageLimits,
   imageExtension,
   MAX_ASKER_IMAGES,
-  MAX_ASKER_IMAGE_BYTES,
-  type AskerImages
+  MAX_ASKER_IMAGE_BYTES
 } from '../external-conversations/connector-asker-images'
+import { MAX_INBOUND_TOTAL_BYTES } from '../external-conversations/connector-file-limits'
 import { getAgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import {
   isLarkPermissionPendingError,
   LarkApiError,
   type LarkRequestGuard
 } from './lark-http-transport'
+import { rememberLarkImages, type SavedLarkImage } from './lark-asker-images'
 import { resources, getQuotedMessage, type Resource } from './lark-message-resources'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkRouterDeps } from './lark-router-types'
 import type { LarkInboundMessageEvent } from './lark-ws-events'
-
-type SavedImage = { path: string; size: number }
-
-// Only the bridge supplies a message ref. A line typed into a post never selects a local file.
-const savedImages = new BoundedMap<string, SavedImage[]>({ maxEntries: 500 })
-
-export const larkAskerImages: AskerImages = async ({ asker, later, agent, signal }) => {
-  const limits = askerImageLimits(agent)
-  let remaining = limits.total
-  const paths: string[] = []
-  for (const from of [asker, ...(later ?? []).map((m) => m.asker)]) {
-    for (const image of savedImages.get(from?.messageRef ?? '') ?? []) {
-      if (signal.aborted || paths.length >= MAX_ASKER_IMAGES) {
-        return paths
-      }
-      if (image.size <= limits.image && image.size <= remaining) {
-        paths.push(image.path)
-        remaining -= image.size
-      }
-    }
-  }
-  return paths
-}
 
 const slots = new PrioritySemaphore(4)
 const QUOTED_DENIED =
@@ -52,6 +28,7 @@ const TIMEOUT = 'Timed out waiting for an attachment. Please resend it.'
 // attachment needs, or a rate-limited lookup would drop the file the user just sent.
 const QUOTE_LOOKUP_TIMEOUT_MS = 20_000
 const STORAGE = 'Could not save an attachment on the connector host. Check chat storage and retry.'
+const TOTAL_LIMIT = `Attachments over ${MAX_INBOUND_TOTAL_BYTES / (1024 * 1024)} MiB in total are skipped. Send fewer or smaller files.`
 
 // One deadline includes the FIFO wait, auth retries, host startup and disk writes.
 async function withSlot<T>(signal: AbortSignal, work: () => Promise<T>): Promise<T> {
@@ -87,14 +64,17 @@ function downloadError(error: unknown): string {
   return 'Could not download an attachment. Please resend it.'
 }
 
-type Saved = { line: string; image?: SavedImage; author?: string; notice?: string }
+type Saved = { line: string; image?: SavedLarkImage; author?: string; notice?: string }
+/** Counts a downloaded size against the message's budget; false means this message is full. */
+type InboundBudget = (bytes: number) => boolean
 
 async function saveResource(
   client: LarkRestClient,
   file: Resource,
   fileKey: string,
   guard: LarkRequestGuard,
-  ensureChat: LarkRouterDeps['ensureChat']
+  ensureChat: LarkRouterDeps['ensureChat'],
+  budget: InboundBudget
 ): Promise<Saved | string> {
   if (!guard.authorized()) {
     return QUOTED_DENIED
@@ -118,6 +98,9 @@ async function saveResource(
   const { bytes } = await client.downloadMessageResource({ messageId, fileKey, type, guard })
   if (!bytes.length) {
     return 'Skipped an empty attachment. Send a non-empty file.'
+  }
+  if (!budget(bytes.length)) {
+    return TOTAL_LIMIT
   }
   const extension = type === 'image' ? imageExtension(bytes) : null
   const name = extension ? `image${extension}` : file.name.replace(/[\u2028\u2029[\]]/g, '_')
@@ -226,12 +209,24 @@ export async function prepareLarkMessage({
         : `Only the first ${MAX_ASKER_IMAGES} attachments can be read. Send the rest separately.`
     )
   }
+  let usedBytes = 0
+  const budget: InboundBudget = (bytes) => {
+    if (usedBytes + bytes > MAX_INBOUND_TOTAL_BYTES) {
+      return false
+    }
+    usedBytes += bytes
+    return true
+  }
   for (const file of files.slice(0, MAX_ASKER_IMAGES)) {
     if (!askerAllowed()) {
       return null
     }
     if (deadline.aborted) {
       notices.add(TIMEOUT)
+      break
+    }
+    if (usedBytes >= MAX_INBOUND_TOTAL_BYTES) {
+      notices.add(TOTAL_LIMIT)
       break
     }
     const { fileKey, author } = file
@@ -248,7 +243,7 @@ export async function prepareLarkMessage({
       authorized: () => askerAllowed() && (!author || authorized(author))
     }
     const result = await withSlot(deadline, () =>
-      saveResource(client, file, fileKey, guard, ensureChat)
+      saveResource(client, file, fileKey, guard, ensureChat, budget)
     ).catch((error: unknown) => (deadline.aborted ? TIMEOUT : downloadError(error)))
     if (author && !authorized(author)) {
       notices.add(QUOTED_DENIED)
@@ -262,7 +257,7 @@ export async function prepareLarkMessage({
     return null
   }
   const lines: string[] = []
-  const images: SavedImage[] = []
+  const images: SavedLarkImage[] = []
   for (const item of saved) {
     if (item.author && !authorized(item.author)) {
       notices.add(QUOTED_DENIED)
@@ -298,6 +293,6 @@ export async function prepareLarkMessage({
     return { text: prompt }
   }
   const messageRef = `lark:${randomUUID()}`
-  savedImages.set(messageRef, images)
+  rememberLarkImages(messageRef, images)
   return { text: prompt, messageRef }
 }

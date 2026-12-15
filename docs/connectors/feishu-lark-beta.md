@@ -120,7 +120,7 @@ that DM already has one. There is no settings switch to add or turn on.
 - In a DM thread, attach the file to your message. Feishu can mark every follow-up as a reply to the thread starter. Orca skips the starter's attachments when it detects this, even if you meant to quote them.
 - At group level, reply directly to a file from the owner or an invited member and mention the bot. An unmentioned top-level file alone starts no turn. In an existing bot thread, attach files to the current message.
 - Orca looks up only the direct parent in the same chat. It labels quoted attachments for the agent and leaves out the quoted text. Attachments on the new message come first and share the four-attachment limit with quoted files.
-- Orca saves files in the chat attachment store on the connector host, including on a paired server. Each file can be up to 20 MiB. Images over 10 MiB are passed by path. Try a sticker or an oversized file and check for a skip notice. A failed download leaves the rest of the post intact.
+- Orca saves files in the chat attachment store on the connector host, including on a paired server. Each file can be up to 20 MiB, and one message's attachments share a 40 MiB budget. Images over 10 MiB are passed by path. Try a sticker or an oversized file and check for a skip notice. A failed download leaves the rest of the post intact.
 - Both setup methods request [message resource access](https://open.feishu.cn/document/server-docs/im-v1/message/get-2) (`im:message:readonly`) and [group message lookup](https://open.feishu.cn/document/server-docs/im-v1/message/get) (`im:message.group_msg`). If an older app lacks access or approval is pending, check its published permissions. Restricted messages may still block downloads.
 
 ### Exporting Redacted Diagnostics
@@ -184,7 +184,7 @@ Secrets (`App Secret`, tokens), message contents, usernames, and chat/org names 
 - 在私聊话题里，请把文件附在当前消息中。飞书可能把每条跟帖都标成对话题首条消息的回复。Orca 识别出这种情况后会跳过首条消息的附件，即使你确实想引用它。
 - 在群聊顶层直接回复主人或受邀成员发的文件并 @ 机器人。单独在群里发文件不会触发机器人。在已有的机器人话题里，请把附件放在当前消息中。
 - Orca 仅回查同一聊天中直接回复的那条消息，会向智能体标明引用附件的来源，不转发被引用的正文。优先处理当前消息的附件，连同引用附件每次最多接收 4 个。
-- 文件保存在运行连接器的主机（含配对服务器）的聊天附件目录。每个文件上限 20 MiB。超过 10 MiB 的图片只提供路径。可用贴纸或超限文件验证跳过提示。部分附件下载失败时，仍会保留其余内容。
+- 文件保存在运行连接器的主机（含配对服务器）的聊天附件目录。每个文件上限 20 MiB，同一条消息的附件合计上限 40 MiB。超过 10 MiB 的图片只提供路径。可用贴纸或超限文件验证跳过提示。部分附件下载失败时，仍会保留其余内容。
 - 两种设置方式均已申请[下载消息资源](https://open.feishu.cn/document/server-docs/im-v1/message/get-2)所需的 `im:message:readonly` 和[回查群消息](https://open.feishu.cn/document/server-docs/im-v1/message/get)所需的 `im:message.group_msg`。旧应用缺权限或群消息权限仍在审批时，请检查已发布版本的权限。保密消息仍可能禁止下载。
 
 ### 反馈问题与导出脱敏诊断信息

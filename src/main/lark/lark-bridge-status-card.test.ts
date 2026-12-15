@@ -6,7 +6,7 @@ import type { ConversationWatchListener } from '../external-conversations/extern
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { LarkBridge } from './lark-bridge'
 import type { ActiveLarkTurnUi } from './lark-bridge-delivery'
-import { recallAnsweredTurnCards } from './lark-status-cards'
+import { activateTurnStatusCard, recallAnsweredTurnCards } from './lark-status-cards'
 import { LarkApiError } from './lark-http-transport'
 import { larkConversationExternalId } from './lark-message-text'
 import { larkReplyAccount } from './lark-reply-drainer'
@@ -259,5 +259,58 @@ describe('LarkBridge status card recall', () => {
 
     expect(deleted).toEqual(['om_card_1'])
     close()
+  })
+})
+
+describe('cancelled turn status card', () => {
+  const externalId = larkConversationExternalId(APP, 'oc_dm')
+  const cancelledTurn = (statusMessageId: string): ActiveLarkTurnUi => ({
+    appId: APP,
+    botName: 'Scout',
+    chatId: 'oc_dm',
+    isGroup: false,
+    deliveryIds: ['om_msg_0001'],
+    statusMessageId,
+    lastPatchedAt: 0,
+    startedAt: 1
+  })
+  const activate = (
+    turn: ActiveLarkTurnUi,
+    client: LarkRestClient,
+    stateStore: LarkStateStore
+  ): Promise<void> =>
+    activateTurnStatusCard({
+      turns: new Map(),
+      turn,
+      signal: AbortSignal.abort(),
+      externalId,
+      stateStore,
+      client,
+      replyInThreadDisabled: new Set()
+    })
+
+  it('recalls the card of a turn cancelled while it posted its status card', async () => {
+    const { client, deleted } = fakeClient()
+    const stateStore = new LarkStateStore(':memory:')
+    const turn = cancelledTurn('om_card_9')
+    await activate(turn, client, stateStore)
+    expect(deleted).toEqual(['om_card_9'])
+    expect(turn.statusMessageId).toBeUndefined()
+    expect(stateStore.listPendingStatusCards(APP, externalId)).toEqual([])
+    stateStore.close()
+  })
+
+  it('keeps a cancelled card for the orphan sweep when its recall fails transiently', async () => {
+    const { client, raw } = fakeClient()
+    vi.spyOn(raw, 'deleteMessage').mockRejectedValue(
+      new LarkApiError({ httpStatus: 500, code: null, apiMessage: 'boom', path: '/x' })
+    )
+    const stateStore = new LarkStateStore(':memory:')
+    const turn = cancelledTurn('om_card_9')
+    await activate(turn, client, stateStore)
+    expect(stateStore.listPendingStatusCards(APP, externalId)).toEqual([
+      expect.objectContaining({ messageId: 'om_card_9' })
+    ])
+    stateStore.close()
   })
 })

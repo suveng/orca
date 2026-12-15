@@ -544,4 +544,29 @@ describe('LarkRouter attachments', () => {
     expect(notices[0]?.text).toContain('Could not download an attachment. Please resend it.')
     expect(routed).toHaveLength(0)
   })
+
+  it('stops saving a message whose attachments would exceed the total budget', async () => {
+    const { router, dm, resources, routed, notices } = await attachmentChat()
+    const chunk = Buffer.alloc(14 * 1024 * 1024)
+    for (const key of ['a', 'b', 'c']) {
+      resources.set(`photo/resources/${key}?type=file`, chunk)
+    }
+    await router.handleMessage({
+      ...dm,
+      msgType: 'post',
+      content: JSON.stringify({
+        content: [
+          ['a', 'b', 'c'].map((file_key) => ({
+            tag: 'file',
+            file_key,
+            file_name: `${file_key}.bin`
+          }))
+        ]
+      })
+    })
+    expect(routed).toHaveLength(1)
+    expect(routed[0]?.text.match(/\[file: /g)).toHaveLength(2)
+    expect(notices).toHaveLength(1)
+    expect(notices[0]?.text).toContain('MiB in total are skipped')
+  })
 })
