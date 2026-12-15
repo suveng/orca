@@ -21,9 +21,7 @@ import { runtimeConversationHost } from '../external-conversations/external-conv
 import { imessageConnectorOn } from '../imessage/imessage-switch'
 import { installTelegramHost } from '../telegram/telegram-host-install'
 import { installLarkHost } from '../lark/lark-host-install'
-import { installWeixinHost } from '../weixin/weixin-host-install'
-import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { installWeComHost } from '../wecom/wecom-host-install'
+import { installChatConnectorHosts } from './connector-host-install-chat-connectors'
 import { splitBotsByOlderBuildSupport } from '../../shared/bots/bot-older-build-support'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../shared/orca-profiles/orca-cloud-team-policy'
 import { onTeamFeatureBlockChanged } from '../orca-profiles/cloud-auth/active-team-capabilities'
@@ -274,55 +272,7 @@ export function installConnectorHost({
     runtime.larkHostLifecycle = null
     larkInstall.stop()
   })
-  const weixinInstall = installWeixinHost({
-    deps: {
-      userDataPath,
-      getBots: () => store.getBots(),
-      seam: () => runtime.getExternalConversationSeam(),
-      host: () => runtimeConversationHost(runtime),
-      updateBot: (id, updater) => runtime.bots.update(id, updater),
-      onStateChanged: () => runtime.notifyBotsChanged({ kinds: ['settings'] })
-    },
-    // A runtime double may arrive without the slot; this write also fills it in.
-    onInstance: (service) => {
-      runtime.weixin = { ...runtime.weixin, service }
-    }
-  })
-  runtime.weixin = { service: null, lifecycle: weixinInstall }
-  stops.push(() => {
-    runtime.weixin = { service: null, lifecycle: null }
-    weixinInstall.stop()
-  })
-
-  const weComInstall = installWeComHost({
-    deps: {
-      userDataPath,
-      getBots: () => store.getBots(),
-      seam: () => runtime.getExternalConversationSeam(),
-      host: () => runtimeConversationHost(runtime),
-      replyJournal: () => getStructuredAgentSessionHost()?.deps.store.connectorReplies() ?? null,
-      onStateChanged: () => runtime.notifyBotsChanged({ kinds: ['settings'] }),
-      onOwnerPaired: async (paired) => {
-        await runtime.bots
-          .update(paired.botId, (saved) => ({
-            wecomBots: (saved.wecomBots ?? []).map((entry) =>
-              entry.wecomBotId === paired.wecomBotId
-                ? { ...entry, ownerWecomUserId: paired.ownerWecomUserId }
-                : entry
-            )
-          }))
-          .catch(() => undefined)
-      }
-    },
-    onInstance: (service) => {
-      runtime.wecomHost = service
-    }
-  })
-  runtime.wecomHostLifecycle = weComInstall
-  stops.push(() => {
-    runtime.wecomHostLifecycle = null
-    weComInstall.stop()
-  })
+  installChatConnectorHosts({ runtime, store, userDataPath, stops })
   // Connect Linear's login lasts a day: refresh it after startup's rush, and on wake where the host says.
   const refreshLinearLogins = () => {
     void import('../linear/accounts/linear-login-refresh')

@@ -34395,7 +34395,6 @@
         "makePreferred": "设为首选",
         "saved": "已保存首选的飞书 / Lark 应用。",
         "saveFailed": "保存首选应用失败，请重试。"
-
       }
     },
     "toolOauth": {

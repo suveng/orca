@@ -18,8 +18,6 @@ import {
   BotLarkQrSession,
   BotLarkStartQr
 } from '../../../../shared/rpc-contract/bots-connector-setup-params'
-import { larkProbeMetadata } from '../../../lark/lark-access-probe'
-import { LarkRestClient } from '../../../lark/lark-rest-client'
 import { checkLarkApprovalNow } from '../../../lark/lark-approval-check'
 import { listLarkCandidatePeople } from '../../../lark/lark-people-directory'
 import { botLarkApps } from '../../../../shared/bot-types'

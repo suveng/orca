@@ -25,6 +25,8 @@ import { composioAppName } from '../composio/composio-curated-apps'
 import type { ConnectorGitHubInstallation } from '../connector-bot-github-contract'
 import { BOT_MCP_APPS, type BotMcpApp } from './bot-mcp-apps'
 import { botToolSubtitle, botToolTitle, isBotUrlTool } from './bot-tool-labels'
+import { chatConnectorRows } from './bot-connector-entries-chat'
+import { botToolAppNeedsOwner } from './bot-connector-entries-app-owner'
 import {
   botConnectorTitles,
   type BotConnectorTitle,
@@ -161,17 +163,6 @@ export function botToolAppsOf<Tool extends AppTool>(
   }))
 }
 
-/** Signing in again, entering a missing key, or fixing a server that won't start is the owner's to do. */
-function botToolAppNeedsOwner({ tool, problem }: BotToolApp<AppTool>): boolean {
-  if (tool.signIn) {
-    return tool.signIn.state !== 'signed-in'
-  }
-  if (tool.keyMissing) {
-    return true
-  }
-  return problem?.kind === 'sign-in' || problem?.kind === 'failed'
-}
-
 /** The list itself, in the order both sides draw it. */
 export function botConnectorEntries<Connection extends ComposioSignIn, Tool extends AppTool>(
   bot: ConnectorBot,
@@ -253,25 +244,12 @@ export function botConnectorEntries<Connection extends ComposioSignIn, Tool exte
       }
     )
   }
-  for (const entry of botWeComBots(bot)) {
-    add(
-      {
-        kind: 'wecom',
-        key: `wecom:${entry.wecomBotId}`,
-        wecom: entry,
-        needsOwner: !entry.ownerWecomUserId
-      },
-      { service: 'WeCom', hints: [entry.botName, entry.wecomBotId] }
-    )
-  }
-  for (const account of botWeixinAccounts(bot)) {
-    const entry = {
-      kind: 'weixin' as const,
-      key: `weixin:${account.ilinkBotId}`,
-      weixin: account,
-      needsOwner: facts.weixinNeedsOwner?.(account) ?? false
-    }
-    add(entry, { service: 'WeChat', hints: [account.botName] })
+  for (const row of chatConnectorRows({
+    wecomBots: botWeComBots(bot),
+    weixinAccounts: botWeixinAccounts(bot),
+    ...(facts.weixinNeedsOwner ? { weixinNeedsOwner: facts.weixinNeedsOwner } : {})
+  })) {
+    add(row.entry, row.title)
   }
   if (bot.github) {
     const removed = bot.github.removedInstallationIds ?? []

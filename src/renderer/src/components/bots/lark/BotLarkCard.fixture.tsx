@@ -41,6 +41,8 @@ const INVENTED_BOT: Bot = {
   ]
 }
 
+const TWO_APPS: Bot = { ...INVENTED_BOT, larkApps: [APP_RECORD, APP_SECOND] }
+
 function stubLarkHost(live: ConnectorLarkAppStatus): void {
   const prev = window.api.runtime.call
   Reflect.set(window.api, 'runtime', {
@@ -104,335 +106,105 @@ function Frame({ children }: { children: React.ReactNode }) {
   )
 }
 
-export const connected = defineFixture({
-  width: 440,
-  setup: () =>
-    stubLarkHost({
-      ...APP_RECORD,
-      botId: INVENTED_BOT.id,
-      groupMsgStatus: 'active',
-      wsState: 'connected'
-    }),
-  render: () => (
-    <Frame>
-      <BotLarkCard bot={INVENTED_BOT} app={APP_RECORD} defaultOpen />
-    </Frame>
-  )
+/** The card as one shot: the live app the host lists, and the bot record it belongs to. */
+function larkShot(input: {
+  live?: Partial<ConnectorLarkAppStatus>
+  locale?: 'en' | 'zh'
+  twoApps?: boolean
+  bot?: Bot
+}) {
+  return defineFixture({
+    width: 440,
+    setup: () => {
+      if (input.locale) {
+        shotsIn(input.locale)()
+      }
+      if (input.twoApps) {
+        stubTwoLarkApps()
+        return
+      }
+      stubLarkHost({
+        ...APP_RECORD,
+        botId: INVENTED_BOT.id,
+        groupMsgStatus: 'active',
+        wsState: 'connected',
+        ...input.live
+      })
+    },
+    render: () => (
+      <Frame>
+        <BotLarkCard bot={input.bot ?? INVENTED_BOT} app={APP_RECORD} defaultOpen />
+      </Frame>
+    )
+  })
+}
+
+const PREFERRED_APP = { ...TWO_APPS, preferredLarkAppId: APP_RECORD.appId }
+const PREFERRED_ELSEWHERE = { ...TWO_APPS, preferredLarkAppId: APP_SECOND.appId }
+const PREFERRED_GONE = { ...TWO_APPS, preferredLarkAppId: 'cli_cccccccccccccccc' }
+const NEEDS_PAIRING: Partial<ConnectorLarkAppStatus> = {
+  ownerOpenId: undefined,
+  ownerName: undefined,
+  pairingCode: '246810'
+}
+
+export const connected = larkShot({})
+
+export const mentionOnly = larkShot({
+  live: { groupMode: 'mention_only', groupMsgStatus: 'not_requested' }
 })
 
-export const mentionOnly = defineFixture({
-  width: 440,
-  setup: () =>
-    stubLarkHost({
-      ...APP_RECORD,
-      botId: INVENTED_BOT.id,
-      groupMode: 'mention_only',
-      groupMsgStatus: 'not_requested',
-      wsState: 'connected'
-    }),
-  render: () => (
-    <Frame>
-      <BotLarkCard bot={INVENTED_BOT} app={APP_RECORD} defaultOpen />
-    </Frame>
-  )
+export const pendingAdmin = larkShot({ live: { groupMsgStatus: 'pending_admin' } })
+
+export const pendingVersionMentionOnly = larkShot({
+  live: { groupMode: 'mention_only', groupMsgStatus: 'not_requested', activationPending: true }
 })
 
-export const pendingAdmin = defineFixture({
-  width: 440,
-  setup: () =>
-    stubLarkHost({
-      ...APP_RECORD,
-      botId: INVENTED_BOT.id,
-      groupMsgStatus: 'pending_admin',
-      wsState: 'connected'
-    }),
-  render: () => (
-    <Frame>
-      <BotLarkCard bot={INVENTED_BOT} app={APP_RECORD} defaultOpen />
-    </Frame>
-  )
+export const failedAuth = larkShot({
+  live: { wsState: 'failed', wsFailureReason: 'auth_error' }
 })
 
-export const pendingVersionMentionOnly = defineFixture({
-  width: 440,
-  setup: () =>
-    stubLarkHost({
-      ...APP_RECORD,
-      botId: INVENTED_BOT.id,
-      groupMode: 'mention_only',
-      groupMsgStatus: 'not_requested',
-      activationPending: true,
-      wsState: 'connected'
-    }),
-  render: () => (
-    <Frame>
-      <BotLarkCard bot={INVENTED_BOT} app={APP_RECORD} defaultOpen />
-    </Frame>
-  )
-})
+export const failedRetrying = larkShot({ live: { wsState: 'failed', wsFailureReason: 'other' } })
 
-export const failedAuth = defineFixture({
-  width: 440,
-  setup: () =>
-    stubLarkHost({
-      ...APP_RECORD,
-      botId: INVENTED_BOT.id,
-      groupMsgStatus: 'active',
-      wsState: 'failed',
-      wsFailureReason: 'auth_error'
-    }),
-  render: () => (
-    <Frame>
-      <BotLarkCard bot={INVENTED_BOT} app={APP_RECORD} defaultOpen />
-    </Frame>
-  )
-})
-
-export const failedRetrying = defineFixture({
-  width: 440,
-  setup: () =>
-    stubLarkHost({
-      ...APP_RECORD,
-      botId: INVENTED_BOT.id,
-      groupMsgStatus: 'active',
-      wsState: 'failed',
-      wsFailureReason: 'other'
-    }),
-  render: () => (
-    <Frame>
-      <BotLarkCard bot={INVENTED_BOT} app={APP_RECORD} defaultOpen />
-    </Frame>
-  )
-})
-
-export const reconnecting = defineFixture({
-  width: 440,
-  setup: () =>
-    stubLarkHost({
-      ...APP_RECORD,
-      botId: INVENTED_BOT.id,
-      groupMsgStatus: 'active',
-      wsState: 'reconnecting'
-    }),
-  render: () => (
-    <Frame>
-      <BotLarkCard bot={INVENTED_BOT} app={APP_RECORD} defaultOpen />
-    </Frame>
-  )
-})
-
-const TWO_APPS: Bot = { ...INVENTED_BOT, larkApps: [APP_RECORD, APP_SECOND] }
+export const reconnecting = larkShot({ live: { wsState: 'reconnecting' } })
 
 /** Proactive messages choose one app: the preferred one says so, the other offers to become it. */
-export const preferredApp = defineFixture({
-  width: 440,
-  setup: () => {
-    shotsIn('en')()
-    stubTwoLarkApps()
-  },
-  render: () => (
-    <Frame>
-      <BotLarkCard
-        bot={{ ...TWO_APPS, preferredLarkAppId: APP_RECORD.appId }}
-        app={APP_RECORD}
-        defaultOpen
-      />
-    </Frame>
-  )
+export const preferredApp = larkShot({ locale: 'en', twoApps: true, bot: PREFERRED_APP })
+
+export const preferredElsewhere = larkShot({
+  locale: 'en',
+  twoApps: true,
+  bot: PREFERRED_ELSEWHERE
 })
 
-export const preferredElsewhere = defineFixture({
-  width: 440,
-  setup: () => {
-    shotsIn('en')()
-    stubTwoLarkApps()
-  },
-  render: () => (
-    <Frame>
-      <BotLarkCard
-        bot={{ ...TWO_APPS, preferredLarkAppId: APP_SECOND.appId }}
-        app={APP_RECORD}
-        defaultOpen
-      />
-    </Frame>
-  )
-})
+export const noPreferredApp = larkShot({ locale: 'en', twoApps: true, bot: TWO_APPS })
 
-export const noPreferredApp = defineFixture({
-  width: 440,
-  setup: () => {
-    shotsIn('en')()
-    stubTwoLarkApps()
-  },
-  render: () => (
-    <Frame>
-      <BotLarkCard bot={TWO_APPS} app={APP_RECORD} defaultOpen />
-    </Frame>
-  )
-})
-
-export const preferredAppGone = defineFixture({
-  width: 440,
-  setup: () => {
-    shotsIn('en')()
-    stubLarkHost({
-      ...APP_RECORD,
-      botId: INVENTED_BOT.id,
-      groupMsgStatus: 'active',
-      wsState: 'connected'
-    })
-  },
-  render: () => (
-    <Frame>
-      <BotLarkCard
-        bot={{ ...INVENTED_BOT, preferredLarkAppId: 'cli_cccccccccccccccc' }}
-        app={APP_RECORD}
-        defaultOpen
-      />
-    </Frame>
-  )
-})
+export const preferredAppGone = larkShot({ locale: 'en', bot: PREFERRED_GONE })
 
 /** A lone app already sends: nothing to choose (English), and the same in Chinese. */
-export const onlyApp = defineFixture({
-  width: 440,
-  setup: () => {
-    shotsIn('en')()
-    stubLarkHost({
-      ...APP_RECORD,
-      botId: INVENTED_BOT.id,
-      groupMsgStatus: 'active',
-      wsState: 'connected'
-    })
-  },
-  render: () => (
-    <Frame>
-      <BotLarkCard bot={{ ...INVENTED_BOT, larkApps: [APP_RECORD] }} app={APP_RECORD} defaultOpen />
-    </Frame>
-  )
+export const onlyApp = larkShot({ locale: 'en' })
+
+export const zhPreferredApp = larkShot({ locale: 'zh', twoApps: true, bot: PREFERRED_APP })
+
+export const zhPreferredElsewhere = larkShot({
+  locale: 'zh',
+  twoApps: true,
+  bot: PREFERRED_ELSEWHERE
 })
 
-export const zhPreferredApp = defineFixture({
-  width: 440,
-  setup: () => {
-    shotsIn('zh')()
-    stubTwoLarkApps()
-  },
-  render: () => (
-    <Frame>
-      <BotLarkCard
-        bot={{ ...TWO_APPS, preferredLarkAppId: APP_RECORD.appId }}
-        app={APP_RECORD}
-        defaultOpen
-      />
-    </Frame>
-  )
-})
+export const zhPreferredAppGone = larkShot({ locale: 'zh', bot: PREFERRED_GONE })
 
-export const zhPreferredElsewhere = defineFixture({
-  width: 440,
-  setup: () => {
-    shotsIn('zh')()
-    stubTwoLarkApps()
-  },
-  render: () => (
-    <Frame>
-      <BotLarkCard
-        bot={{ ...TWO_APPS, preferredLarkAppId: APP_SECOND.appId }}
-        app={APP_RECORD}
-        defaultOpen
-      />
-    </Frame>
-  )
-})
-
-export const zhPreferredAppGone = defineFixture({
-  width: 440,
-  setup: () => {
-    shotsIn('zh')()
-    stubLarkHost({
-      ...APP_RECORD,
-      botId: INVENTED_BOT.id,
-      groupMsgStatus: 'active',
-      wsState: 'connected'
-    })
-  },
-  render: () => (
-    <Frame>
-      <BotLarkCard
-        bot={{ ...INVENTED_BOT, preferredLarkAppId: 'cli_cccccccccccccccc' }}
-        app={APP_RECORD}
-        defaultOpen
-      />
-    </Frame>
-  )
-})
-
-export const zhOnlyApp = defineFixture({
-  width: 440,
-  setup: () => {
-    shotsIn('zh')()
-    stubLarkHost({
-      ...APP_RECORD,
-      botId: INVENTED_BOT.id,
-      groupMsgStatus: 'active',
-      wsState: 'connected'
-    })
-  },
-  render: () => (
-    <Frame>
-      <BotLarkCard bot={{ ...INVENTED_BOT, larkApps: [APP_RECORD] }} app={APP_RECORD} defaultOpen />
-    </Frame>
-  )
-})
+export const zhOnlyApp = larkShot({ locale: 'zh' })
 
 /** The preferred app the host lists without an owner: it must still be paired before it can post. */
-export const preferredAppNeedsPairing = defineFixture({
-  width: 440,
-  setup: () => {
-    shotsIn('en')()
-    stubLarkHost({
-      ...APP_RECORD,
-      ownerOpenId: undefined,
-      ownerName: undefined,
-      pairingCode: '246810',
-      botId: INVENTED_BOT.id,
-      groupMsgStatus: 'active',
-      wsState: 'connected'
-    })
-  },
-  render: () => (
-    <Frame>
-      <BotLarkCard
-        bot={{ ...TWO_APPS, preferredLarkAppId: APP_RECORD.appId }}
-        app={APP_RECORD}
-        defaultOpen
-      />
-    </Frame>
-  )
+export const preferredAppNeedsPairing = larkShot({
+  locale: 'en',
+  live: NEEDS_PAIRING,
+  bot: PREFERRED_APP
 })
 
-export const zhPreferredAppNeedsPairing = defineFixture({
-  width: 440,
-  setup: () => {
-    shotsIn('zh')()
-    stubLarkHost({
-      ...APP_RECORD,
-      ownerOpenId: undefined,
-      ownerName: undefined,
-      pairingCode: '246810',
-      botId: INVENTED_BOT.id,
-      groupMsgStatus: 'active',
-      wsState: 'connected'
-    })
-  },
-  render: () => (
-    <Frame>
-      <BotLarkCard
-        bot={{ ...TWO_APPS, preferredLarkAppId: APP_RECORD.appId }}
-        app={APP_RECORD}
-        defaultOpen
-      />
-    </Frame>
-  )
+export const zhPreferredAppNeedsPairing = larkShot({
+  locale: 'zh',
+  live: NEEDS_PAIRING,
+  bot: PREFERRED_APP
 })
